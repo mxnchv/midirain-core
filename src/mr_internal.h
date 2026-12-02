@@ -131,4 +131,28 @@ void mr_grid_reset(struct mr_grid *g, uint32_t now);
 int mr_grid_poll(struct mr_grid *g, unsigned sync, const struct mr_host_time *t, uint32_t now,
                  unsigned queued);
 
+/* ---- Voices (src/mr_voices.c): open notes and their scheduled note-offs ---- */
+
+enum { MR_VOICES = 8 };
+
+/* seq is the start order (wrap-safe), so a full table steals the oldest started voice. */
+struct mr_voices {
+    struct { uint8_t note, used; uint32_t off_at; uint32_t seq; } v[MR_VOICES];
+    uint32_t next_seq;
+};
+
+_Static_assert(sizeof(struct mr_voices) <= 128, "voice table grew");
+
+/* Forgets every voice without sending anything. */
+void mr_voices_reset(struct mr_voices *v);
+/* Note on now, off at now + len_ms (0 counts as 1). The same pitch still sounding gets its
+ * note-off first; with all MR_VOICES busy the oldest is closed first. If send fails for the
+ * note-on, nothing is recorded. */
+void mr_voices_play(struct mr_voices *v, const struct mr_host *h, uint8_t note, uint8_t vel,
+                    uint32_t now, uint32_t len_ms);
+/* Sends the note-offs that are due (wrap-safe). A failed send still frees the voice. */
+void mr_voices_poll(struct mr_voices *v, const struct mr_host *h, uint32_t now);
+/* Note-off for every open voice. */
+void mr_voices_all_off(struct mr_voices *v, const struct mr_host *h);
+
 #endif /* MR_INTERNAL_H */
