@@ -10,4 +10,10 @@ Está pensado para incrustarse en el firmware de sintetizadores FM1. Sin
 - API pública: `include/midirain.h`
 - Pruebas: `make -C tests && make -C tests strict`
 - Licencia: MIT
-- Cómo integrarlo en otro firmware: ver `PORTING.md` (se añadirá más adelante)
+- Cómo integrarlo en otro firmware: ver `PORTING.md`
+- Simulador en el navegador: `sim/build.sh` (necesita WASI SDK 27+, variable
+  `WASI_SDK`; por defecto `../tools/wasi-sdk-27.0-arm64-macos`). Genera
+  `sim/out/` (`index.html`, `midirain.wasm`, `fonts/`). Ábrelo con un servidor
+  local, por ejemplo `cd sim/out && python3 -m http.server 8000` y luego
+  http://localhost:8000/ (el navegador no carga `.wasm` desde `file://`).
+  Haz clic una vez para activar el sonido.

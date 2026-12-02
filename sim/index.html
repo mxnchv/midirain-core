@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>midirain simulator</title>
+<style>
+  @font-face { font-family: Jost; font-weight: 300; src: url(fonts/Jost-300.ttf) format("truetype"); }
+  @font-face { font-family: Jost; font-weight: 400; src: url(fonts/Jost-400.ttf) format("truetype"); }
+  @font-face { font-family: Jost; font-weight: 500; src: url(fonts/Jost-500.ttf) format("truetype"); }
+  :root { --ink: #fff; --mid: rgba(255,255,255,.55); --dim: rgba(255,255,255,.28); --line: rgba(255,255,255,.12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: var(--ink); font: 400 12px Jost, sans-serif;
+    font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; }
+  main { width: 480px; margin: 36px auto 48px; }
+  h1 { font-weight: 300; font-size: 11px; letter-spacing: .5em; margin: 0 0 14px; }
+  h1 span { color: var(--dim); }
+  canvas { display: block; width: 480px; height: 480px; background: #000; border: 1px solid var(--line); }
+  .knobs { display: grid; grid-template-columns: repeat(4, 120px); margin-top: 18px; }
+  .knob { display: flex; flex-direction: column; align-items: center; gap: 6px; touch-action: none; cursor: ns-resize; }
+  .knob svg { width: 56px; height: 56px; overflow: visible; }
+  .knob path { fill: none; stroke-width: 1.5; stroke-linecap: round; }
+  .knob .track { stroke: var(--line); }
+  .knob .val { stroke: var(--ink); }
+  .knob label { font-size: 10px; color: var(--mid); cursor: inherit; min-height: 14px; }
+  .knob output { font-size: 10px; color: var(--dim); min-height: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 22px; }
+  button { font: 400 11px Jost, sans-serif; letter-spacing: .12em; color: var(--ink); background: none;
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 18px; cursor: pointer;
+    transition: border-color .18s, color .18s, background-color .18s; }
+  button:hover { border-color: var(--mid); }
+  button:active, button.on { background: var(--ink); color: #000; border-color: var(--ink); }
+  .keys button { padding: 6px 0; width: 36px; letter-spacing: 0; font-size: 10px; color: var(--mid); }
+  .keys button.black { color: var(--dim); }
+  .spacer { flex: 1; }
+  .hint { color: var(--dim); font-size: 10px; letter-spacing: .08em; }
+  h2 { font-weight: 400; font-size: 10px; letter-spacing: .3em; color: var(--dim); margin: 28px 0 8px; text-transform: lowercase; }
+  #log { height: 196px; overflow: hidden; border-top: 1px solid var(--line); padding-top: 8px; font-size: 11px; color: var(--mid);
+    line-height: 14px; }
+  #log div.off { color: var(--dim); }
+  #err { color: #ff8a80; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>midirain <span>simulator</span></h1>
+  <canvas id="screen" width="240" height="240"></canvas>
+  <div class="knobs" id="knobs"></div>
+  <div class="row">
+    <button id="sel">SEL</button>
+    <button id="play">PLAY</button>
+    <span class="spacer"></span>
+    <span class="hint" id="snd">click to enable sound</span>
+  </div>
+  <h2>held keys</h2>
+  <div class="row keys" id="keys" style="margin-top:0"></div>
+  <div class="hint" style="margin-top:8px">Mode: Held (page 3, knob 1) uses these keys as the columns.</div>
+  <h2>notes</h2>
+  <div id="log"></div>
+  <div id="err"></div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const noteName = (n) => NAMES[n % 12] + (Math.floor(n / 12) - 2);   // C3 = 60
+
+let wasm, mem, t0 = performance.now();
+let fbView = null;
+const ctx2d = $("screen").getContext("2d");
+const image = ctx2d.createImageData(240, 240);
+for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+
+const now = () => Math.floor(performance.now() - t0) >>> 0;
+const str = (ptr) => { const b = new Uint8Array(mem.buffer, ptr); let n = 0; while (b[n]) n++; return new TextDecoder().decode(b.subarray(0, n)); };
+
+/* ---------------------------------------------------------------- sound */
+let ac = null, master = null;
+const voices = new Map();
+function startAudio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+  }
+  if (ac.state === "suspended") ac.resume();
+  $("snd").textContent = "sound on";
+}
+function noteOff(n) {
+  const v = voices.get(n);
+  if (!v) return;
+  voices.delete(n);
+  const t = ac.currentTime;
+  v.g.gain.cancelScheduledValues(t);
+  v.g.gain.setValueAtTime(v.g.gain.value, t);
+  v.g.gain.linearRampToValueAtTime(0, t + 0.09);
+  v.o.stop(t + 0.1);
+}
+function noteOn(n, vel) {
+  if (!ac) return;
+  noteOff(n);
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = "triangle";
+  o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.2 * vel / 127, t + 0.006);
+  o.connect(g); g.connect(master); o.start(t);
+  voices.set(n, { o, g });
+}
+
+/* ---------------------------------------------------------------- loop */
+const log = $("log");
+function logNote(on, n, v) {
+  const d = document.createElement("div");
+  if (!on) d.className = "off";
+  d.textContent = (on ? "on  " : "off ") + noteName(n).padEnd(4) + (on ? " v" + v : "");
+  log.prepend(d);
+  while (log.childElementCount > 14) log.lastChild.remove();
+}
+function tick() {
+  wasm.process(now());
+  const n = wasm.ev_count();
+  for (let i = 0; i < n; i++) {
+    const e = wasm.ev_get(i), st = (e >> 16) & 0xF0, note = (e >> 8) & 127, vel = e & 127;
+    const on = st === 0x90 && vel > 0;
+    logNote(on, note, vel);
+    if (on) noteOn(note, vel); else if (ac) noteOff(note);
+  }
+  if (n) wasm.ev_clear();
+}
+function paint() {
+  const r = wasm.draw(now());
+  if (!r) return;
+  const y0 = r & 0xFFFF, y1 = r >>> 16;
+  if (!fbView || fbView.buffer !== mem.buffer) fbView = new Uint16Array(mem.buffer, wasm.fb_ptr(), 240 * 240);
+  const d = image.data;
+  for (let i = y0 * 240; i < y1 * 240; i++) {
+    const p = fbView[i], r5 = p >> 11, g6 = (p >> 5) & 63, b5 = p & 31, o = i * 4;
+    d[o] = (r5 << 3) | (r5 >> 2); d[o + 1] = (g6 << 2) | (g6 >> 4); d[o + 2] = (b5 << 3) | (b5 >> 2);
+  }
+  ctx2d.putImageData(image, 0, 0, 0, y0, 240, y1 - y0);
+}
+function frame() { tick(); paint(); syncKnobs(); requestAnimationFrame(frame); }
+
+/* ---------------------------------------------------------------- knobs */
+const knobs = [];
+function arcPath(a0, a1, r) {   // degrees clockwise from 3 o'clock; SVG y grows down
+  const p = (a) => [28 + r * Math.cos(a * Math.PI / 180), 28 + r * Math.sin(a * Math.PI / 180)];
+  const [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+for (let k = 0; k < 4; k++) {
+  const el = document.createElement("div");
+  el.className = "knob";
+  el.innerHTML = `<svg viewBox="0 0 56 56"><path class="track" d="${arcPath(135, 405, 22)}"/><path class="val"/></svg><label></label><output></output>`;
+  $("knobs").append(el);
+  const k_ = { el, val: el.querySelector(".val"), label: el.querySelector("label"), out: el.querySelector("output"), pos: -1, text: "" };
+  knobs.push(k_);
+  let y = 0, acc = 0;
+  const stepPx = () => { const p = wasm.page(); return (p === 1 && k < 2) || (p === 2 && k !== 1) ? 16 : 4; };
+  const detents = (px, step) => { acc += px; const d = Math.trunc(acc / step); acc -= d * step; return d; };
+  el.addEventListener("pointerdown", (e) => { startAudio(); el.setPointerCapture(e.pointerId); y = e.clientY; acc = 0; });
+  el.addEventListener("pointermove", (e) => {
+    if (!el.hasPointerCapture(e.pointerId)) return;
+    const d = detents(y - e.clientY, stepPx()); y = e.clientY;
+    if (d) wasm.knob(k, d);
+  });
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault(); startAudio();
+    const d = detents(-e.deltaY, stepPx() * 6.25);
+    if (d) wasm.knob(k, d);
+  }, { passive: false });
+}
+function syncKnobs() {
+  for (let k = 0; k < 4; k++) {
+    const kn = knobs[k], pos = wasm.knob_pos(k), label = str(wasm.label_ptr(k)), value = str(wasm.value_ptr(k));
+    if (pos !== kn.pos) { kn.pos = pos; kn.val.setAttribute("d", pos > 0 ? arcPath(135, 135 + 270 * pos / 1000, 22) : ""); }
+    if (kn.label.textContent !== label) kn.label.textContent = label;
+    if (kn.out.textContent !== value) kn.out.textContent = value;
+    kn.el.style.visibility = label ? "visible" : "hidden";
+  }
+  $("play").classList.toggle("on", !!wasm.raining());
+}
+
+/* ---------------------------------------------------------------- buttons, keys */
+$("sel").addEventListener("click", () => { startAudio(); wasm.next_page(); });
+$("play").addEventListener("click", () => { startAudio(); wasm.toggle(); });
+for (let i = 0; i < 12; i++) {
+  const b = document.createElement("button"), note = 60 + i;
+  b.textContent = NAMES[i]; if (NAMES[i].length > 1) b.className = "black";
+  const down = (e) => { startAudio(); b.setPointerCapture(e.pointerId); b.classList.add("on"); wasm.note_in(note, 100); };
+  const up = () => { if (b.classList.contains("on")) { b.classList.remove("on"); wasm.note_in(note, 0); } };
+  b.addEventListener("pointerdown", down);
+  b.addEventListener("pointerup", up);
+  b.addEventListener("pointercancel", up);
+  $("keys").append(b);
+}
+
+/* ---------------------------------------------------------------- start */
+(async () => {
+  try {
+    const module = await WebAssembly.compileStreaming(fetch("midirain.wasm"));
+    const imports = {};   // stub whatever WASI imports the module asks for
+    for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ??= {})[i.name] = () => 0;
+    const inst = await WebAssembly.instantiate(module, imports);
+    wasm = inst.exports; mem = wasm.memory;
+    if (wasm._initialize) wasm._initialize();
+    wasm.init((Math.random() * 0xFFFFFFFF) >>> 0);
+    await (document.fonts ? document.fonts.ready : Promise.resolve());
+    setInterval(tick, 5);   // as a firmware main loop would
+    requestAnimationFrame(frame);
+  } catch (e) {
+    $("err").textContent = "Could not load midirain.wasm: " + e.message + " (serve this folder over HTTP).";
+  }
+})();
+</script>
+</body>
+</html>
