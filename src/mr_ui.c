@@ -3,7 +3,7 @@
 
 #include "mr_internal.h"
 
-enum { MR_STATUS_CAP = 32 };
+enum { MR_STATUS_CAP = 48 };
 
 static struct mr_impl *impl(struct mr_instance *m) { return (struct mr_impl *)m; }
 static const struct mr_impl *cimpl(const struct mr_instance *m) { return (const struct mr_impl *)m; }
@@ -139,7 +139,7 @@ static void put(char *out, unsigned *n, const char *s) {
     out[*n] = '\0';
 }
 
-void mr_ui_status(const struct mr_instance *m, char out[32]) {
+void mr_ui_status(const struct mr_instance *m, char out[48]) {
     const struct mr_impl *s = cimpl(m);
     const char *sc = mr_scale_name(s->params.scale);
     char root[12], low[MR_STATUS_CAP];

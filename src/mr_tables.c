@@ -55,7 +55,6 @@ void mr_params_default(struct mr_params *p) {
 }
 
 void mr_params_clamp(struct mr_params *p) {
-    uint8_t t;
     p->density = (uint8_t)clampu(p->density, 100);
     p->fall = (uint8_t)clampu(p->fall, 100);
     p->wind = p->wind < -100 ? (int8_t)-100 : (p->wind > 100 ? (int8_t)100 : p->wind);
@@ -67,11 +66,7 @@ void mr_params_clamp(struct mr_params *p) {
     p->scale = (uint8_t)clampu(p->scale, MR_NUM_SCALES - 1);
     p->low = (uint8_t)clampu(p->low, 127);
     p->high = (uint8_t)clampu(p->high, 127);
-    if (p->low > p->high) {
-        t = p->low;
-        p->low = p->high;
-        p->high = t;
-    }
+    /* low and high stay independent; only the column builder orders them */
     p->sync = (uint8_t)clampu(p->sync, MR_NUM_SYNCS - 1);
 }
 

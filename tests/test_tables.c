@@ -68,8 +68,8 @@ void test_tables(void) {
     CHECK_EQ(p.density, 100);
     CHECK_EQ(p.wind, -100);
     CHECK_EQ(p.length_ms, 10);
-    CHECK_EQ(p.low, 30);
-    CHECK_EQ(p.high, 90);
+    CHECK_EQ(p.low, 90);   /* reversed range is kept as is */
+    CHECK_EQ(p.high, 30);
     CHECK_EQ(p.scale, 10);
     CHECK_EQ(p.tonic, 11);
     CHECK_EQ(p.sync, 8);
@@ -80,8 +80,8 @@ void test_tables(void) {
     mr_params_clamp(&p);
     CHECK_EQ(p.wind, 100);
     CHECK_EQ(p.length_ms, 2000);
-    CHECK_EQ(p.low, 90); /* 127 swapped under high 90 */
-    CHECK_EQ(p.high, 127);
+    CHECK_EQ(p.low, 127); /* no swap: low and high are independent */
+    CHECK_EQ(p.high, 30);
 
     CHECK_EQ(mr_length_step(10, -1), 10);
     CHECK_EQ(mr_length_step(2000, 1), 2000);

@@ -13,7 +13,7 @@
 
 /* Defaults: 30, 40, 10, 50, 150 ms, mode Scale, tonic C (0), Minor, 48..72, Free, track 0. */
 void mr_params_default(struct mr_params *p);
-/* Clamps every field to its range; swaps low/high if reversed. track is left as is
+/* Clamps every field to its range; keeps low/high independent (the column builder orders them). track is left as is
  * (its upper bound depends on the host). */
 void mr_params_clamp(struct mr_params *p);
 
@@ -176,9 +176,9 @@ struct mr_field { const char *label; char value[12]; uint8_t dim; };
 
 /* The four fields of `page` (clamped to 0..2). A hidden Track field has label "" and value "". */
 void mr_ui_fields(const struct mr_instance *m, unsigned page, struct mr_field out[4]);
-/* "C minor \xC2\xB7 1/16"; prefix "OFF \xC2\xB7 " when not raining. Never overflows 32 bytes: the
+/* "C minor \xC2\xB7 1/16"; prefix "OFF \xC2\xB7 " when not raining. Never overflows 48 bytes: the
  * tail is cut (on a character boundary) if it would not fit. */
-void mr_ui_status(const struct mr_instance *m, char out[32]);
+void mr_ui_status(const struct mr_instance *m, char out[48]);
 
 _Static_assert(sizeof(struct mr_impl) <= MR_INSTANCE_BYTES, "instance exceeds MR_INSTANCE_BYTES");
 

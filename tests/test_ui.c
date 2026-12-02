@@ -73,9 +73,8 @@ static void t_notes_page(void) {
     mr_knob(&m, 2, 1);  CHECK_EQ(P(&m).low, 49);
     mr_knob(&m, 2, -100); CHECK_EQ(P(&m).low, 0);
     mr_knob(&m, 3, 100); CHECK_EQ(P(&m).high, 127);
-    /* the knob does not compare Low with High; the stored params keep low <= high (clamp swaps) */
     mr_knob(&m, 2, 127); mr_knob(&m, 3, -127);
-    CHECK(P(&m).low <= P(&m).high);
+    CHECK_EQ(P(&m).low, 127); CHECK_EQ(P(&m).high, 0);   /* independent, no swap */
 }
 
 static void t_play_page(void) {
@@ -158,24 +157,39 @@ static void t_status(void) {
     mr_get_params(&m, &p); p.tonic = 1; p.scale = 0; p.sync = 0; mr_set_params(&m, &p);
     mr_ui_status(&m, s); CHECK_STR(s, "C# major \xC2\xB7 Free");
 
-    /* worst case: every root x scale x sync, raining or not, stays inside 32 bytes and ends in
-     * a complete character; a status that fits is complete (ends with the sync label) */
+    /* every root x scale x sync, raining or not: fits in 48 bytes without truncation */
     for (int rain = 0; rain < 2; ++rain) {
         if (mr_raining(&m) != rain) mr_toggle(&m);
         for (unsigned t = 0; t < 12; ++t)
             for (unsigned sc = 0; sc < MR_NUM_SCALES; ++sc)
                 for (unsigned sy = 0; sy < MR_NUM_SYNCS; ++sy) {
-                    char buf[40]; size_t n;
+                    char buf[56]; size_t n, ln;
+                    const char *lab = mr_sync_label(sy);
                     memset(buf, 'Z', sizeof buf);
                     mr_get_params(&m, &p); p.tonic = (uint8_t)t; p.scale = (uint8_t)sc; p.sync = (uint8_t)sy;
                     mr_set_params(&m, &p);
                     mr_ui_status(&m, buf);
-                    n = strlen(buf);
-                    CHECK(n <= 31);
-                    CHECK(buf[32] == 'Z');           /* nothing written past 32 bytes */
-                    /* not cut in the middle of the U+00B7 pair */
-                    CHECK(n == 0 || (unsigned char)buf[n - 1] != 0xC2);
+                    n = strlen(buf); ln = strlen(lab);
+                    CHECK(n < 48);
+                    CHECK(buf[48] == 'Z');           /* nothing written past 48 bytes */
+                    CHECK(n >= ln && strcmp(buf + n - ln, lab) == 0);
+                    CHECK((rain == 0) == (strncmp(buf, "OFF \xC2\xB7 ", 7) == 0));
                 }
+    }
+}
+
+static void t_low_high_independent(void) {
+    struct mr_instance m; struct mr_params p; uint8_t cols[MR_MAX_COLS];
+    setup(&m, 1);
+    mr_get_params(&m, &p); p.low = 72; p.high = 72; mr_set_params(&m, &p);
+    mr_next_page(&m);
+    mr_knob(&m, 2, 5);
+    CHECK_EQ(P(&m).low, 77); CHECK_EQ(P(&m).high, 72);
+    CHECK(mr_scale_columns(P(&m).tonic, P(&m).scale, P(&m).low, P(&m).high, cols) > 0);
+    {   /* the engine builds columns from the swapped range */
+        struct mr_engine *e = &((struct mr_impl *)&m)->eng;
+        CHECK(e->n_cols > 0);
+        CHECK(e->cols[0] >= 72 && e->cols[e->n_cols - 1] <= 77);
     }
 }
 
@@ -187,4 +201,5 @@ void test_ui(void) {
     t_track_hidden();
     t_dim();
     t_status();
+    t_low_high_independent();
 }
