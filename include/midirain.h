@@ -55,6 +55,12 @@ void mr_set_params(struct mr_instance *m, const struct mr_params *p);       /* c
 enum { MR_STATE_BYTES = 32 };
 int  mr_state_save(const struct mr_instance *m, uint8_t *out, size_t cap);  /* returns bytes or -1 */
 int  mr_state_load(struct mr_instance *m, const uint8_t *in, size_t n);     /* 0 ok, -1 -> defaults, rain off */
+/* Current knob page (0 Rain, 1 Notes, 2 Play); NULL gives 0. */
+unsigned mr_page(const struct mr_instance *m);
+/* Knob k (0..3) of the current page as text: its label and value (UTF-8, NUL-terminated, at
+ * most 15 bytes). Returns 1 if the field is dimmed, 0 if not, -1 for a bad k or NULL
+ * (outputs untouched). A hidden Track field gives empty strings. */
+int mr_field(const struct mr_instance *m, unsigned k, char label[16], char value[16]);
 /* Screen: call mr_dirty, and if it returns 1 paint rows [*y0, *y1) (y1 exclusive) with
  * mr_draw_rows in bands of any height. The first call reports the whole screen; then header
  * or footer changes, and the rain rows every 33 ms while it rains or splashes/flashes fade. */

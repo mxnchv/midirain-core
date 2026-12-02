@@ -193,7 +193,34 @@ static void t_low_high_independent(void) {
     }
 }
 
+static void t_public_page_field(void) {
+    struct mr_instance m; setup(&m, 1);
+    char l[16], v[16];
+    struct mr_params p;
+    CHECK_EQ(mr_page(0), 0);
+    CHECK_EQ(mr_field(0, 0, l, v), -1);
+    CHECK_EQ(mr_field(&m, 4, l, v), -1);
+    CHECK_EQ(mr_page(&m), 0);
+    CHECK_EQ(mr_field(&m, 0, l, v), 0); CHECK_STR(l, "Density"); CHECK_STR(v, "30 %");
+    CHECK_EQ(mr_field(&m, 3, l, v), 0); CHECK_STR(l, "Distance");
+    mr_next_page(&m);
+    CHECK_EQ(mr_page(&m), 1);
+    CHECK_EQ(mr_field(&m, 0, l, v), 0); CHECK_STR(l, "Root"); CHECK_STR(v, "C");
+    mr_next_page(&m);
+    CHECK_EQ(mr_page(&m), 2);
+    CHECK_EQ(mr_field(&m, 3, l, v), 0); CHECK_STR(l, "Track"); CHECK_STR(v, "T1");
+    mr_get_params(&m, &p); p.mode = 1; mr_set_params(&m, &p);
+    CHECK_EQ(mr_field(&m, 0, l, v), 0); CHECK_STR(v, "Held");
+    mr_next_page(&m); mr_next_page(&m);             /* Notes, dimmed in Held */
+    CHECK_EQ(mr_field(&m, 2, l, v), 1); CHECK_STR(l, "Low");
+    /* no tracks: hidden Track field */
+    setup(&m, 0);
+    mr_next_page(&m); mr_next_page(&m);
+    CHECK_EQ(mr_field(&m, 3, l, v), 0); CHECK_STR(l, ""); CHECK_STR(v, "");
+}
+
 void test_ui(void) {
+    t_public_page_field();
     t_pages();
     t_rain_page();
     t_notes_page();

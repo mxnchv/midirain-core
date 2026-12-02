@@ -86,6 +86,20 @@ void mr_ui_fields(const struct mr_instance *m, unsigned page, struct mr_field ou
     }
 }
 
+unsigned mr_page(const struct mr_instance *m) { return m ? (unsigned)cimpl(m)->page % MR_PAGES : 0u; }
+
+int mr_field(const struct mr_instance *m, unsigned k, char label[16], char value[16]) {
+    struct mr_field f[4];
+    unsigned i;
+    if (!m || k > 3u || !label || !value) return -1;
+    mr_ui_fields(m, mr_page(m), f);
+    for (i = 0; f[k].label[i] && i < 15u; ++i) label[i] = f[k].label[i];
+    label[i] = '\0';
+    for (i = 0; f[k].value[i] && i < 15u; ++i) value[i] = f[k].value[i];
+    value[i] = '\0';
+    return f[k].dim ? 1 : 0;
+}
+
 void mr_next_page(struct mr_instance *m) {
     struct mr_impl *s = impl(m);
     s->page = (uint8_t)((s->page + 1u) % MR_PAGES);

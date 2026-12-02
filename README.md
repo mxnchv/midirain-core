@@ -11,9 +11,12 @@ Está pensado para incrustarse en el firmware de sintetizadores FM1. Sin
 - Pruebas: `make -C tests && make -C tests strict`
 - Licencia: MIT
 - Cómo integrarlo en otro firmware: ver `PORTING.md`
-- Simulador en el navegador: `sim/build.sh` (necesita WASI SDK 27+, variable
-  `WASI_SDK`; por defecto `../tools/wasi-sdk-27.0-arm64-macos`). Genera
+- Simulador en el navegador: `sim/build.sh` (variable `WASI_SDK`; valor por defecto
+  `../tools/wasi-sdk-27.0-arm64-macos`). Genera
   `sim/out/` (`index.html`, `midirain.wasm`, `fonts/`). Ábrelo con un servidor
   local, por ejemplo `cd sim/out && python3 -m http.server 8000` y luego
   http://localhost:8000/ (el navegador no carga `.wasm` desde `file://`).
-  Haz clic una vez para activar el sonido.
+  `WASI_SDK` debe apuntar a una instalación de WASI SDK 27 (la carpeta hermana
+  es solo un valor por defecto cómodo). Haz clic una vez para activar el sonido.
+  Los navegadores frenan las pestañas en segundo plano, así que el simulador se
+  para mientras la pestaña está oculta.

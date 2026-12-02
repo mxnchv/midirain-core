@@ -65,8 +65,9 @@ El núcleo no lee botones; el firmware los traduce:
 | Tecla mantenida (modo Held) | `mr_note_in(&inst, nota, velocidad)`; velocidad 0 = suelta |
 | Estado de la lluvia | `mr_raining(&inst)` |
 
-Las páginas y sus cuatro campos están en `mr_ui_fields` (interno) y en el
-simulador: Rain (Density, Fall, Wind, Distance), Notes (Root, Scale, Low, High),
+Para saber qué página está activa y qué rótulo y valor lleva cada knob, usa
+`mr_page(&inst)` y `mr_field(&inst, k, label, value)` (k 0..3; devuelve 1 si el
+campo está atenuado). Las páginas y sus campos son: Rain (Density, Fall, Wind, Distance), Notes (Root, Scale, Low, High),
 Play (Mode, Length, Sync, Track). El pie de la pantalla ya los pinta con su
 etiqueta y valor; si el firmware tiene rótulos físicos, que coincidan.
 
@@ -142,7 +143,7 @@ El núcleo no sabe nada de estas cosas, y deben ser decisión del firmware:
 - [ ] `track_name` y `track_count` si el firmware tiene pistas.
 - [ ] `mr_process` desde el bucle principal, al menos cada 10 ms, nunca desde
       audio ni ISR.
-- [ ] Reloj en ms de 32 bits, el mismo para proceso y dibujo.
+- [ ] Reloj en ms de 32 bits, con el mismo reloj base para proceso y dibujo.
 - [ ] `mr_host_time` relleno con el tempo y, si lo hay, el paso del secuenciador.
 - [ ] SEL, PLAY y los cuatro knobs conectados.
 - [ ] Modo Held: teclas a `mr_note_in`, decidido si se tragan.
@@ -160,4 +161,5 @@ El núcleo no sabe nada de estas cosas, y deben ser decisión del firmware:
 - `sim/` compila el núcleo a WebAssembly y lo muestra en el navegador, sin
   firmware: pantalla, cuatro knobs, SEL, PLAY, un teclado para Held y un
   sintetizador sencillo. Es la referencia más rápida de cómo se usa la API
-  (`sim/sim.c` es un adaptador de 100 líneas).
+  (`sim/sim.c` es un adaptador de unas 100 líneas que solo incluye
+  `midirain.h`).

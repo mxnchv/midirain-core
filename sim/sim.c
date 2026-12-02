@@ -3,7 +3,7 @@
  * "synth"; index.html reads them after each process() call. Statics are fine here (sim/ only). */
 #include <string.h>
 
-#include "mr_internal.h"
+#include "midirain.h"
 
 #define EXPORT(n) __attribute__((export_name(n)))
 #define RING 256u   /* power of two */
@@ -12,7 +12,7 @@ static struct mr_instance g_m;
 static uint16_t g_fb[MR_SCREEN_W * MR_SCREEN_H];
 static uint32_t g_ring[RING];                  /* status << 16 | note << 8 | velocity */
 static uint32_t g_head, g_tail;                /* free-running counters */
-static struct mr_field g_fields[4];
+static char g_label[4][16], g_value[4][16];
 
 enum { TRACKS = 8 };
 
@@ -73,13 +73,23 @@ EXPORT("ev_get") uint32_t sim_ev_get(unsigned i) { return g_ring[(g_tail + i) & 
 EXPORT("ev_clear") void sim_ev_clear(void) { g_tail = g_head; }
 
 /* Knob captions of the current page, and a 0..1000 position for each knob's arc. */
-EXPORT("page") unsigned sim_page(void) { return ((const struct mr_impl *)&g_m)->page; }
-static void refresh_fields(void) { mr_ui_fields(&g_m, sim_page(), g_fields); }
-EXPORT("label_ptr") const char *sim_label_ptr(unsigned k) { refresh_fields(); return g_fields[k & 3u].label; }
-EXPORT("value_ptr") const char *sim_value_ptr(unsigned k) { refresh_fields(); return g_fields[k & 3u].value; }
+EXPORT("page") unsigned sim_page(void) { return mr_page(&g_m); }
+EXPORT("label_ptr") const char *sim_label_ptr(unsigned k) {
+    k &= 3u;
+    (void)mr_field(&g_m, k, g_label[k], g_value[k]);
+    return g_label[k];
+}
+EXPORT("value_ptr") const char *sim_value_ptr(unsigned k) {
+    k &= 3u;
+    (void)mr_field(&g_m, k, g_label[k], g_value[k]);
+    return g_value[k];
+}
 
 static unsigned frac(unsigned v, unsigned lo, unsigned hi) { return hi > lo ? (v - lo) * 1000u / (hi - lo) : 0u; }
 
+/* Ranges mirror the core's (mr_knob): Density/Fall/Distance 0..100, Wind -100..100, Root 0..11,
+ * Scale 0..10 (MR_NUM_SCALES 11), Low/High 0..127, Length 10..2000 ms, Sync 0..8 (9 steps),
+ * Track 0..TRACKS-1. Keep them in step with src/mr_ui.c. */
 EXPORT("knob_pos") unsigned sim_knob_pos(unsigned k) {
     struct mr_params p;
     mr_get_params(&g_m, &p);
@@ -88,11 +98,11 @@ EXPORT("knob_pos") unsigned sim_knob_pos(unsigned k) {
         return k == 0 ? frac(p.density, 0, 100) : k == 1 ? frac(p.fall, 0, 100)
              : k == 2 ? frac((unsigned)(p.wind + 100), 0, 200) : frac(p.distance, 0, 100);
     case 1:
-        return k == 0 ? frac(p.tonic, 0, 11) : k == 1 ? frac(p.scale, 0, MR_NUM_SCALES - 1)
+        return k == 0 ? frac(p.tonic, 0, 11) : k == 1 ? frac(p.scale, 0, 10)
              : k == 2 ? frac(p.low, 0, 127) : frac(p.high, 0, 127);
     default:
         return k == 0 ? (p.mode ? 1000u : 0u)
              : k == 1 ? frac(p.length_ms < 10u ? 10u : p.length_ms, 10, 2000)
-             : k == 2 ? frac(p.sync, 0, MR_NUM_SYNCS - 1) : frac(p.track, 0, TRACKS - 1);
+             : k == 2 ? frac(p.sync, 0, 8) : frac(p.track, 0, TRACKS - 1);
     }
 }
