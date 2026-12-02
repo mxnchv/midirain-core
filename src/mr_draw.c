@@ -26,7 +26,7 @@ enum {
     RAIN_TOP = 26, FLOOR = 192, FLOOR_NOTES = 186,
     RAIN_ROWS_END = 201,        /* rows 26..200 change while it rains */
     STATUS_END = 214,           /* status line rows end before the footer line */
-    A_LINE = 31, A_MID = 140, A_DIM = 71, A_DIM_LABEL = 39,
+    A_LINE = 31, A_MID = 140, A_DIM = 71, A_DIM_LABEL = 46,
     FRAME_MS = 33,
     NAME_LEFT = 160,            /* the track name never reaches the page dots (134..156) */
     MAX_LETTERED = 30
@@ -189,6 +189,17 @@ static void arc(const struct band *b, int cx, int cy, int r, unsigned a, int cli
 
 /* ---------------------------------------------------------------- page */
 
+/* Elapsed ms since a stored time. A draw clock slightly behind the engine clock gives a
+ * "negative" age: it counts as 0, so splashes and flashes do not vanish. */
+static uint32_t elapsed32(uint32_t now, uint32_t then) {
+    uint32_t d = now - then;
+    return d > 0x80000000u ? 0u : d;
+}
+static unsigned elapsed16(uint16_t now16, uint16_t then) {
+    unsigned d = (uint16_t)(now16 - then);
+    return d > 0x8000u ? 0u : d;
+}
+
 static unsigned floor_y(unsigned page) { return page == 1u ? FLOOR_NOTES : FLOOR; }
 
 /* Note name without its octave: "C#3" -> "C#", "C-1" -> "C". */
@@ -232,7 +243,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
     int fy = (int)floor_y(s->page), h = fy - RAIN_TOP;
     unsigned i, n = e->n_cols;
     uint16_t now16 = (uint16_t)now;
-    uint32_t since = now - e->last_t;       /* stored 16-bit times are valid only this close */
+    uint32_t since = elapsed32(now, e->last_t);   /* stored 16-bit times are valid only this close */
 
     if (!rows_hit(b, RAIN_TOP, fy + 15)) return;
 
@@ -251,7 +262,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
     if (since < MR_SPLASH_LIFE_MS) {
         for (i = 0; i < e->n_splashes; ++i) {
             const struct mr_splash *sp = &e->splashes[i];
-            unsigned age = (uint16_t)(now16 - sp->t);
+            unsigned age = elapsed16(now16, sp->t);
             int r;
             if (age >= MR_SPLASH_LIFE_MS) continue;
             r = 32 + (int)age * (64 + 96 * sp->s / 255) / MR_SPLASH_LIFE_MS;
@@ -263,7 +274,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
 
     if (n && since < MR_FLASH_LIFE_MS && n <= 120u) {   /* columns under 2 px leave no room */
         for (i = 0; i < n; ++i) {
-            unsigned age = (uint16_t)(now16 - e->flash_t[i]), a;
+            unsigned age = elapsed16(now16, e->flash_t[i]), a;
             int x0, x1;
             if (!e->flash_v[i] || age >= MR_FLASH_LIFE_MS) continue;
             a = 38u + 217u * (MR_FLASH_LIFE_MS - age) / MR_FLASH_LIFE_MS;
@@ -344,21 +355,21 @@ static uint32_t fnv_str(uint32_t h, const char *s) {   /* includes the NUL */
 /* Anything still moving or fading in the rain area at `now`. */
 static int alive(const struct mr_impl *s, uint32_t now) {
     const struct mr_engine *e = &s->eng;
-    uint32_t since = now - e->last_t;
+    uint32_t since = elapsed32(now, e->last_t);
     uint16_t now16 = (uint16_t)now;
     unsigned i;
     if (s->raining) return 1;
     if (since < MR_SPLASH_LIFE_MS)
         for (i = 0; i < e->n_splashes; ++i)
-            if ((uint16_t)(now16 - e->splashes[i].t) < MR_SPLASH_LIFE_MS) return 1;
+            if (elapsed16(now16, e->splashes[i].t) < MR_SPLASH_LIFE_MS) return 1;
     if (since < MR_FLASH_LIFE_MS)
         for (i = 0; i < e->n_cols; ++i)
-            if (e->flash_v[i] && (uint16_t)(now16 - e->flash_t[i]) < MR_FLASH_LIFE_MS) return 1;
+            if (e->flash_v[i] && elapsed16(now16, e->flash_t[i]) < MR_FLASH_LIFE_MS) return 1;
     return 0;
 }
 
 int mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms) {
-    struct mr_impl *s = impl(m);
+    struct mr_impl *s;
     const uint32_t seed = 2166136261u;
     uint32_t hh, hm, hf;
     unsigned lo = SH, hi = 0, k;
@@ -366,6 +377,8 @@ int mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms)
     char buf[48];
     int live;
 
+    if (!m) return 0;
+    s = impl(m);
     /* header: page dots and the track name */
     hh = fnv(seed, &s->page, 1);
     if (s->host.track_name) {
@@ -416,4 +429,8 @@ int mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms)
     if (y0) *y0 = lo;
     if (y1) *y1 = hi;
     return 1;
+}
+
+void mr_invalidate(struct mr_instance *m) {
+    if (m) impl(m)->ui[UI_FLAGS] &= ~(uint32_t)F_VALID;
 }

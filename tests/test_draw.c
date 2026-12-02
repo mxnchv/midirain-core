@@ -266,6 +266,54 @@ static void t_empty_columns(void) {
     CHECK_EQ(clusters(g_img, 215, H, 8, c), 4);
 }
 
+static unsigned max_grey(const uint16_t *img, unsigned y0, unsigned y1) {
+    unsigned mx = 0;
+    for (unsigned y = y0; y < y1; ++y)
+        for (unsigned x = 0; x < W; ++x)
+            if (grey(img[y * W + x]) > mx) mx = grey(img[y * W + x]);
+    return mx;
+}
+
+static void t_invalidate_and_clock(void) {
+    static struct mr_instance m;
+    unsigned y0 = 99, y1 = 99;
+    uint32_t now;
+    struct mr_params p;
+
+    /* mr_invalidate: the next mr_dirty reports the whole screen, once */
+    setup(&m, 1);
+    CHECK_EQ(mr_dirty(&m, &y0, &y1, 0), 1);
+    CHECK_EQ(mr_dirty(&m, &y0, &y1, 5), 0);
+    mr_invalidate(&m);
+    CHECK_EQ(mr_dirty(&m, &y0, &y1, 10), 1);
+    CHECK_EQ(y0, 0); CHECK_EQ(y1, 240);
+    CHECK_EQ(mr_dirty(&m, &y0, &y1, 15), 0);
+    mr_invalidate(0);                               /* NULL is ignored */
+    CHECK_EQ(mr_dirty(0, &y0, &y1, 0), 0);          /* and so is mr_dirty(NULL) */
+
+    /* a draw clock a little behind the engine clock keeps the splashes */
+    setup(&m, 1);
+    now = rain_for(&m, 1000, 3000);
+    mr_toggle(&m);                                  /* drops hidden, splashes stay */
+    render(&m, g_img, 16, now);
+    CHECK(any_lit(g_img, 0, W, 170, 190));
+    render(&m, g_img2, 16, now - 20);
+    CHECK(any_lit(g_img2, 0, W, 170, 190));
+    render(&m, g_img2, 16, now + 600);              /* long after: all gone */
+    CHECK(!any_lit(g_img2, 0, W, 170, 190));
+    /* and a frame is still due when asked slightly behind */
+    (void)mr_dirty(&m, &y0, &y1, now);
+    CHECK_EQ(mr_dirty(&m, &y0, &y1, now - 20 + 60), 1);
+
+    /* dim labels use alpha 46 (at most green 11 of 63) */
+    mr_get_params(&m, &p);
+    p.mode = 1;
+    mr_set_params(&m, &p);
+    mr_next_page(&m);                               /* Notes page, dimmed in Held */
+    render(&m, g_img, 16, now + 600);
+    CHECK(max_grey(g_img, 215, 227) >= 9 && max_grey(g_img, 215, 227) <= 11);   /* alpha 39 peaked at 8 */
+}
+
 void test_draw(void) {
     t_layout();
     t_track_name();
@@ -273,4 +321,5 @@ void test_draw(void) {
     t_dirty();
     t_many_columns();
     t_empty_columns();
+    t_invalidate_and_clock();
 }
