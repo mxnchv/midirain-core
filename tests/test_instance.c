@@ -151,21 +151,16 @@ static void t_forget(void) {
     struct mr_instance m;
     struct mr_params p;
     mr_init(&m, &h, 7);
-    mr_get_params(&m, &p); p.length_ms = 2000; mr_set_params(&m, &p);
+    mr_get_params(&m, &p); p.length_ms = 2000; p.density = 100; p.fall = 100; mr_set_params(&m, &p);
     mr_toggle(&m);
-    run(&m, 0, 1000, &T0);
-    mr_toggle(&m);          /* off: all notes closed */
-    mr_toggle(&m);          /* on again */
-    run(&m, 1010, 500, &T0);
-    CHECK(count(&r, 0x90) > count(&r, 0x80));
-    mr_forget(&m);
-    mr_toggle(&m);          /* off: nothing left to close */
+    run(&m, 0, 3000, &T0);
+    CHECK(count(&r, 0x90) > count(&r, 0x80));   /* notes are open */
     unsigned offs = count(&r, 0x80);
-    mr_toggle(&m);
     mr_forget(&m);
-    mr_toggle(&m);
+    mr_toggle(&m);                              /* off: all_off finds no voices */
     CHECK_EQ(count(&r, 0x80), offs);
-    run(&m, 1600, 100, &T0);
+    run(&m, 3010, 2100, &T0);                   /* past every old note-off time (<= 5000) */
+    CHECK_EQ(count(&r, 0x80), offs);
 }
 
 static void t_gap(void) {
@@ -175,20 +170,24 @@ static void t_gap(void) {
     mr_init(&m, &h, 3);
     mr_get_params(&m, &p); p.density = 100; p.length_ms = 100; mr_set_params(&m, &p);
     mr_toggle(&m);
-    mr_process(&m, 1000, &T0);
-    mr_process(&m, 1300, &T0);           /* 300 ms gap: one step of 100 ms */
-    unsigned a = count(&r, 0x90);
-    /* reference: single 100 ms step on an identical instance */
-    struct rec r2; struct mr_host h2 = mk(&r2);
-    struct mr_instance m2;
-    mr_init(&m2, &h2, 3);
-    mr_set_params(&m2, &p);
-    mr_toggle(&m2);
-    mr_process(&m2, 1000, &T0);
-    mr_process(&m2, 1100, &T0);
-    CHECK_EQ(a, count(&r2, 0x90));
-    mr_process(&m, 1301, &T0);
-    CHECK(count(&r, 0x80) <= count(&r, 0x90));
+    uint32_t now = 0;
+    while (now < 5000 && count(&r, 0x90) <= count(&r, 0x80)) { mr_process(&m, now, &T0); now += 10; }
+    CHECK(count(&r, 0x90) > count(&r, 0x80));     /* a note is open */
+    unsigned offs_before = count(&r, 0x80);
+    mr_process(&m, now + 300, &T0);               /* gap longer than its 100 ms length */
+    CHECK(count(&r, 0x80) > offs_before);         /* that call emits its note-off */
+
+    /* a long gap advances the simulation by one capped step only */
+    {
+        struct rec r1; struct mr_host h1 = mk(&r1);
+        struct rec r2; struct mr_host h2 = mk(&r2);
+        struct mr_instance a, b;
+        mr_init(&a, &h1, 3); mr_set_params(&a, &p); mr_toggle(&a);
+        mr_init(&b, &h2, 3); mr_set_params(&b, &p); mr_toggle(&b);
+        mr_process(&a, 1000, &T0); mr_process(&a, 1300, &T0);
+        mr_process(&b, 1000, &T0); mr_process(&b, 1100, &T0);
+        CHECK_EQ(count(&r1, 0x90), count(&r2, 0x90));
+    }
 }
 
 static void t_held(void) {
@@ -225,6 +224,35 @@ static void t_sync_free_flush(void) {
     p.sync = 0; mr_set_params(&m, &p);
     CHECK(count(&r, 0x90) > ons);
     CHECK_EQ(mr_engine_queued(&s->eng), 0);
+}
+
+static void t_state_load_off_drops_queue(void) {
+    struct rec r; struct mr_host h = mk(&r);
+    struct mr_instance m;
+    struct mr_params p;
+    uint8_t blob[MR_STATE_BYTES];
+    mr_init(&m, &h, 9);
+    mr_get_params(&m, &p); p.sync = 7; p.density = 100; p.fall = 100; mr_set_params(&m, &p);   /* 1/4, no tempo */
+    mr_toggle(&m);
+    for (uint32_t t = 0; t < 390 || mr_engine_queued(&((struct mr_impl *)&m)->eng) == 0; t += 10) {
+        mr_process(&m, t, &T0);            /* queue fills before the 400 ms safety line */
+        if (mr_engine_queued(&((struct mr_impl *)&m)->eng) > 0) break;
+        if (t > 20000) break;
+    }
+    CHECK(mr_state_save(&m, blob, sizeof blob) == MR_STATE_BYTES);
+    {
+        /* build a blob: same params but Free and raining 0 */
+        struct mr_instance m2; struct rec r2; struct mr_host h2 = mk(&r2);
+        mr_init(&m2, &h2, 1);
+        p.sync = 0; mr_set_params(&m2, &p);
+        CHECK(mr_state_save(&m2, blob, sizeof blob) == MR_STATE_BYTES);   /* raining 0 */
+    }
+    unsigned ons = count(&r, 0x90);
+    CHECK(mr_engine_queued(&((struct mr_impl *)&m)->eng) > 0);
+    CHECK_EQ(mr_state_load(&m, blob, sizeof blob), 0);
+    CHECK_EQ(mr_raining(&m), 0);
+    CHECK_EQ(count(&r, 0x90), ons);        /* no spurious note-on for the dropped queue */
+    CHECK_EQ(count(&r, 0x90), count(&r, 0x80));
 }
 
 static void t_state(void) {
@@ -285,4 +313,5 @@ void test_instance(void) {
     t_held();
     t_sync_free_flush();
     t_state();
+    t_state_load_off_drops_queue();
 }

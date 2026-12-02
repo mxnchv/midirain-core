@@ -133,6 +133,7 @@ int mr_state_load(struct mr_instance *m, const uint8_t *in, size_t n) {
 
     if (!ok) {
         mr_params_default(&p);
+        drop_queue(s);                       /* rain ends below: queued notes must not play */
         mr_set_params(m, &p);
         if (s->raining) mr_toggle(m);
         return -1;
@@ -141,6 +142,7 @@ int mr_state_load(struct mr_instance *m, const uint8_t *in, size_t n) {
     p.length_ms = (uint16_t)(in[7] | ((unsigned)in[8] << 8));
     p.mode = in[9]; p.tonic = in[10]; p.scale = in[11]; p.low = in[12];
     p.high = in[13]; p.sync = in[14]; p.track = in[15];
+    if (in[16] == 0) drop_queue(s);          /* loading "rain off": queued notes must not play */
     mr_set_params(m, &p);
     if ((in[16] != 0) != (s->raining != 0)) mr_toggle(m);
     return 0;
