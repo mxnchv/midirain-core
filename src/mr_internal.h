@@ -27,7 +27,8 @@ const char *mr_scale_name(unsigned scale);
 const char *mr_sync_label(unsigned sync);
 /* Grid step length in quarter notes, Q16.16 (0 for Free). */
 uint32_t mr_sync_beats_q16(unsigned sync);
-/* Live convention, C3 = 60. out needs 6 bytes; returns out. */
+/* Live convention, C3 = 60. note is clamped to 0..127 (so at most "C#-2" + NUL fits).
+ * out needs 6 bytes; returns out. */
 const char *mr_note_name(int note, char out[6]);
 /* Moves the length (ms) by `steps` notches (negative = down), saturating at 10 and 2000. */
 uint16_t mr_length_step(uint16_t length_ms, int steps);

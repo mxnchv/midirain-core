@@ -3,6 +3,7 @@
 #define CHECK_H
 
 #include <stdio.h>
+#include <string.h>
 
 extern int g_checks, g_failures;
 

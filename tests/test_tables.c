@@ -40,7 +40,8 @@ void test_tables(void) {
     CHECK_STR(mr_note_name(127, buf), "G8");
     CHECK_STR(mr_note_name(11, buf), "B-2");
     CHECK_STR(mr_note_name(12, buf), "C-1");
-    CHECK_STR(mr_note_name(-1, buf), "B-3");
+    CHECK_STR(mr_note_name(-1, buf), "C-2");   /* clamped to 0..127 */
+    CHECK_STR(mr_note_name(200, buf), "G8");
 
     CHECK_STR(mr_scale_name(1), "Minor");
     CHECK_STR(mr_scale_name(10), "Chromatic");

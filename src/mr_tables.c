@@ -99,8 +99,9 @@ const char *mr_sync_label(unsigned sync) { return kSyncLabels[clampu(sync, MR_NU
 uint32_t mr_sync_beats_q16(unsigned sync) { return kSyncBeatsQ16[clampu(sync, MR_NUM_SYNCS - 1)]; }
 
 const char *mr_note_name(int note, char out[6]) {
-    int pc = ((note % 12) + 12) % 12;
-    int oct = (note - pc) / 12 - 2; /* floor(note / 12) - 2 */
+    int n = note < 0 ? 0 : (note > 127 ? 127 : note);
+    int pc = n % 12;
+    int oct = n / 12 - 2; /* -2..8 */
     const char *s = kNoteNames[pc];
     unsigned i = 0;
     while (*s) out[i++] = *s++;
@@ -108,8 +109,7 @@ const char *mr_note_name(int note, char out[6]) {
         out[i++] = '-';
         oct = -oct;
     }
-    if (oct >= 10) out[i++] = (char)('0' + oct / 10);
-    out[i++] = (char)('0' + oct % 10);
+    out[i++] = (char)('0' + oct);
     out[i] = '\0';
     return out;
 }
