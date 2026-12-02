@@ -33,4 +33,78 @@ const char *mr_note_name(int note, char out[6]);
 /* Moves the length (ms) by `steps` notches (negative = down), saturating at 10 and 2000. */
 uint16_t mr_length_step(uint16_t length_ms, int steps);
 
+/* ---- Engine (src/mr_engine.c): fixed-point port of the plugin's Engine ---- */
+
+#define MR_MAX_DROPS        400
+#define MR_MAX_SPLASHES     160
+#define MR_SPLASH_LIFE_MS   450
+#define MR_FLASH_LIFE_MS    400
+#define MR_MAX_DT_MS        100
+#define MR_ENGINE_MAX_BYTES 5120
+
+/* Positions: x is a Q16 fraction of the width (wraps), y a Q24 fraction of the height
+ * (y grows downwards, the floor is 1 << 24). A drop keeps no y: y = v * age, exact, so no
+ * rounding builds up over the fall. Its age unit is 2^-m ms with m = mr_age_shift(v)
+ * (finer for faster drops, so where it spawns above the top is kept to ~5e-5 of the
+ * height while age still fits 16 bits). Its x is xb + the wind's push for that y
+ * (the plugin's dx = 0.6 * windN * dy, summed); xb is rebased when the wind changes. */
+struct mr_drop {
+    uint16_t xb;    /* Q16 */
+    int16_t  age;   /* 2^-m ms of fall; starts negative (spawned above the top) */
+    uint16_t v;     /* speed, Q24 heights per ms (3146..56623) */
+    uint8_t  s;     /* size 0..255 */
+    uint8_t  r;     /* closeness 0..255 (velocity) */
+};
+
+struct mr_splash {
+    uint16_t t;     /* low 16 bits of the impact time (ms); kept < MR_SPLASH_LIFE_MS old */
+    uint8_t  x;     /* x / 256 */
+    uint8_t  s;
+    uint8_t  seed;  /* random()*1000 in the plugin; here the top 8 bits of that draw */
+    uint8_t  pad_;
+};
+
+struct mr_queued { uint8_t pitch, velocity; };
+
+struct mr_note { uint8_t pitch, velocity; uint32_t t; };
+
+struct mr_engine {
+    struct mr_params p;             /* clamped copy; length_ms and track unused here */
+    uint32_t rng;                   /* LCG state */
+    uint32_t spawn_acc;             /* 1e7 = one drop */
+    uint32_t last_t;                /* t_ms of the last step */
+    uint16_t n_drops;
+    uint8_t  n_splashes, n_cols, n_queue, pad_;
+    uint8_t  held[16];              /* bit per MIDI note held at the input */
+    uint8_t  cols[MR_MAX_COLS];     /* column pitches, ascending */
+    uint8_t  flash_v[MR_MAX_COLS];  /* last velocity per column, 0 = no flash */
+    uint16_t flash_t[MR_MAX_COLS];  /* low 16 bits of its time (ms) */
+    struct mr_queued queue[MR_MAX_COLS];
+    struct mr_drop drops[MR_MAX_DROPS];
+    struct mr_splash splashes[MR_MAX_SPLASHES];
+};
+
+_Static_assert(sizeof(struct mr_engine) <= MR_ENGINE_MAX_BYTES, "engine exceeds its RAM budget");
+
+/* Defaults, columns built, no drops. Same LCG as the plugin: state*1664525 + 1013904223. */
+void mr_engine_init(struct mr_engine *e, uint32_t seed);
+/* Applies (a clamped copy of) p. Columns rebuilt if mode/tonic/scale/low/high changed;
+ * switching to Free drops the queue (flush first to keep it). */
+void mr_engine_set(struct mr_engine *e, const struct mr_params *p);
+/* A note at the input (Held mode); velocity 0 = note off. */
+void mr_engine_note_input(struct mr_engine *e, unsigned pitch, unsigned velocity);
+/* Advances by dt_ms (capped at MR_MAX_DT_MS); t_ms is the clock at the end of the step.
+ * Free: impacts are written to out (at most cap; extra ones only flash). Sync: queued.
+ * Returns the number of notes written. */
+unsigned mr_engine_step(struct mr_engine *e, uint32_t dt_ms, uint32_t t_ms,
+                        struct mr_note *out, unsigned cap);
+/* Grid pulse: plays the queue (one note per pitch, the loudest), empties it. */
+unsigned mr_engine_flush(struct mr_engine *e, uint32_t t_ms, struct mr_note *out, unsigned cap);
+unsigned mr_engine_queued(const struct mr_engine *e);
+/* Velocity for closeness r255/255 at the current Distance (window of 88 inside 1..127). */
+unsigned mr_velocity_for(const struct mr_engine *e, unsigned r255);
+/* Current drop position (for drawing): x Q16, y Q24 (negative above the top). */
+uint16_t mr_drop_x(const struct mr_engine *e, const struct mr_drop *d);
+int32_t  mr_drop_y(const struct mr_drop *d);
+
 #endif /* MR_INTERNAL_H */
