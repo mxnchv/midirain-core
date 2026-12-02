@@ -165,7 +165,7 @@ struct mr_impl {
     uint8_t  raining;
     uint8_t  page;              /* knob page, used by the UI */
     uint8_t  pad_;
-    uint32_t ui[8];             /* reserved for UI / dirty tracking (later tasks) */
+    uint32_t ui[8];             /* dirty tracking (mr_draw.c): flags, three hashes, last frame */
 };
 
 /* ---- UI model (src/mr_ui.c): pages, knob fields and value text ---- */
@@ -179,6 +179,15 @@ void mr_ui_fields(const struct mr_instance *m, unsigned page, struct mr_field ou
 /* "C minor \xC2\xB7 1/16"; prefix "OFF \xC2\xB7 " when not raining. Never overflows 48 bytes: the
  * tail is cut (on a character boundary) if it would not fit. */
 void mr_ui_status(const struct mr_instance *m, char out[48]);
+
+/* ---- Drawing (src/mr_draw.c, font in src/mr_font.inc) ---- */
+
+/* Jost bitmap faces (tools/jost_font.py generates them in this order). */
+enum { MR_FONT_LIGHT_11, MR_FONT_REG_7_5, MR_FONT_REG_9, MR_FONT_REG_10_5, MR_FONT_MED_11, MR_FONT_FACES };
+
+/* Width of UTF-8 text in Q4 px (1/16 px): advances plus `track_q4` between characters.
+ * Only ASCII 32..126 and U+00B7 have glyphs; any other byte or sequence is skipped. */
+int mr_text_width(unsigned face, const char *s, int track_q4);
 
 _Static_assert(sizeof(struct mr_impl) <= MR_INSTANCE_BYTES, "instance exceeds MR_INSTANCE_BYTES");
 

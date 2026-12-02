@@ -4,3 +4,4 @@ tests/obj/
 *.o
 *.dSYM/
 .DS_Store
+tests/out/

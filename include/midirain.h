@@ -55,9 +55,15 @@ void mr_set_params(struct mr_instance *m, const struct mr_params *p);       /* c
 enum { MR_STATE_BYTES = 32 };
 int  mr_state_save(const struct mr_instance *m, uint8_t *out, size_t cap);  /* returns bytes or -1 */
 int  mr_state_load(struct mr_instance *m, const uint8_t *in, size_t n);     /* 0 ok, -1 -> defaults, rain off */
+/* Screen: call mr_dirty, and if it returns 1 paint rows [*y0, *y1) (y1 exclusive) with
+ * mr_draw_rows in bands of any height. The first call reports the whole screen; then header
+ * or footer changes, and the rain rows every 33 ms while it rains or splashes/flashes fade. */
 int  mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms); /* 1 if rows need painting */
+/* Paints rows y0..y0+rows-1 (clipped to the screen), all 240 columns, into rgb565 (row r of
+ * the band at rgb565 + r * stride_px; stride_px >= 240). Pure: depends only on the state and
+ * now_ms, and calls the host's track_name. */
 void mr_draw_rows(const struct mr_instance *m, unsigned y0, unsigned rows,
-                  uint16_t *rgb565, unsigned stride_px, uint32_t now_ms);   /* paints rows y0..y0+rows-1, all 240 columns */
+                  uint16_t *rgb565, unsigned stride_px, uint32_t now_ms);
 
 #ifdef __cplusplus
 }
