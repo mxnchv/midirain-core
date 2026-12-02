@@ -107,4 +107,28 @@ unsigned mr_velocity_for(const struct mr_engine *e, unsigned r255);
 uint16_t mr_drop_x(const struct mr_engine *e, const struct mr_drop *d);
 int32_t  mr_drop_y(const struct mr_drop *d);
 
+/* ---- Sync grid (src/mr_grid.c): says when a grid line passes ---- */
+
+/* Time is uint32 ms and wraps; every comparison is wrap-safe. Free-running lines keep a
+ * Q16 sub-millisecond phase (frac), so they do not drift. With the host playing and giving
+ * a step position (a sixteenth note), lines are re-phased on each step change and finer or
+ * triplet lines are interpolated in time. */
+struct mr_grid {
+    uint32_t last_line;     /* ms of the last line (free-running reference) */
+    uint32_t last_step_ms;  /* ms of the last step change */
+    uint32_t last_pulse;    /* ms of the last line, or of the last poll with nothing queued */
+    uint32_t sub_due;       /* ms of the pending line inside the current step */
+    uint16_t last_step;
+    uint16_t frac;          /* Q16 ms phase added to last_line */
+    uint16_t step_len;      /* measured ms between the last two consecutive steps, 0 = unknown */
+    uint8_t  have_step, sub_on, last_sync, pad_;
+};
+
+void mr_grid_reset(struct mr_grid *g, uint32_t now);
+/* Returns 1 if a grid line passed since the previous poll (several collapse into one), else 0.
+ * sync 0 (Free) never fires. With `queued` > 0, a safety line fires after max(400 ms,
+ * 1.5 x the grid interval) without any (also when there is no tempo). */
+int mr_grid_poll(struct mr_grid *g, unsigned sync, const struct mr_host_time *t, uint32_t now,
+                 unsigned queued);
+
 #endif /* MR_INTERNAL_H */
