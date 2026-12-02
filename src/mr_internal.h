@@ -11,9 +11,6 @@
 #define MR_NUM_SYNCS  9
 #define MR_MAX_COLS   128
 
-/* struct mr_impl (the real instance layout, cast from struct mr_instance *)
- * is added by later tasks. It must fit in MR_INSTANCE_BYTES. */
-
 /* Defaults: 30, 40, 10, 50, 150 ms, mode Scale, tonic C (0), Minor, 48..72, Free, track 0. */
 void mr_params_default(struct mr_params *p);
 /* Clamps every field to its range; swaps low/high if reversed. track is left as is
@@ -154,5 +151,23 @@ void mr_voices_play(struct mr_voices *v, const struct mr_host *h, uint8_t note, 
 void mr_voices_poll(struct mr_voices *v, const struct mr_host *h, uint32_t now);
 /* Note-off for every open voice. */
 void mr_voices_all_off(struct mr_voices *v, const struct mr_host *h);
+
+/* ---- Instance (src/mr_instance.c): the real layout behind struct mr_instance ---- */
+
+struct mr_impl {
+    struct mr_host   host;      /* copy of the host's callbacks */
+    struct mr_params params;    /* clamped, as last set */
+    struct mr_engine eng;
+    struct mr_grid   grid;
+    struct mr_voices voices;
+    uint32_t last_ms;           /* clock of the previous mr_process (or init/reset) */
+    uint8_t  have_last;         /* 0 until the first mr_process call */
+    uint8_t  raining;
+    uint8_t  page;              /* knob page, used by the UI */
+    uint8_t  pad_;
+    uint32_t ui[8];             /* reserved for UI / dirty tracking (later tasks) */
+};
+
+_Static_assert(sizeof(struct mr_impl) <= MR_INSTANCE_BYTES, "instance exceeds MR_INSTANCE_BYTES");
 
 #endif /* MR_INTERNAL_H */
