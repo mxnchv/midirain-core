@@ -10,6 +10,7 @@ void test_parity(void);
 void test_grid(void);
 void test_voices(void);
 void test_instance(void);
+void test_ui(void);
 
 int main(void) {
     test_tables();
@@ -18,6 +19,7 @@ int main(void) {
     test_grid();
     test_voices();
     test_instance();
+    test_ui();
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

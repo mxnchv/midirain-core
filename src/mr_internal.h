@@ -168,6 +168,18 @@ struct mr_impl {
     uint32_t ui[8];             /* reserved for UI / dirty tracking (later tasks) */
 };
 
+/* ---- UI model (src/mr_ui.c): pages, knob fields and value text ---- */
+
+#define MR_PAGES 3   /* 0 Rain, 1 Notes, 2 Play */
+
+struct mr_field { const char *label; char value[12]; uint8_t dim; };
+
+/* The four fields of `page` (clamped to 0..2). A hidden Track field has label "" and value "". */
+void mr_ui_fields(const struct mr_instance *m, unsigned page, struct mr_field out[4]);
+/* "C minor \xC2\xB7 1/16"; prefix "OFF \xC2\xB7 " when not raining. Never overflows 32 bytes: the
+ * tail is cut (on a character boundary) if it would not fit. */
+void mr_ui_status(const struct mr_instance *m, char out[32]);
+
 _Static_assert(sizeof(struct mr_impl) <= MR_INSTANCE_BYTES, "instance exceeds MR_INSTANCE_BYTES");
 
 #endif /* MR_INTERNAL_H */
