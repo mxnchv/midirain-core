@@ -1,0 +1,6 @@
+.superpowers/
+tests/test_bin
+tests/obj/
+*.o
+*.dSYM/
+.DS_Store

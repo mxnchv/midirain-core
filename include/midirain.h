@@ -1,0 +1,66 @@
+/* midirain-core: public API. C11, no heap, no floating point. */
+#ifndef MIDIRAIN_H
+#define MIDIRAIN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MR_SCREEN_W 240
+#define MR_SCREEN_H 240
+
+/* Fixed size of an instance so hosts can allocate it statically.
+ * The real layout is struct mr_impl (src/mr_internal.h), which must fit. */
+#define MR_INSTANCE_BYTES 6144
+
+struct mr_params {
+    uint8_t  density, fall;
+    int8_t   wind;
+    uint8_t  distance;
+    uint16_t length_ms;
+    uint8_t  mode, tonic, scale, low, high, sync, track; /* mode 0 Scale, 1 Held; track is 0-based */
+};
+
+struct mr_host_time {
+    uint16_t bpm;
+    uint8_t  playing, mute_new_notes;
+    uint16_t play_step;
+    uint8_t  has_step;
+};
+
+struct mr_host {
+    void *ctx;
+    int  (*send)(void *ctx, uint8_t status, uint8_t note, uint8_t velocity); /* status 0x90/0x80, channel bits 0; 0 = ok */
+    void (*track_name)(void *ctx, unsigned track, char out[16]);            /* optional, e.g. "T1 · DX7" */
+    unsigned (*track_count)(void *ctx);                                     /* optional; 0 hides Track */
+};
+
+struct mr_instance {
+    _Alignas(8) uint8_t opaque[MR_INSTANCE_BYTES];
+};
+
+void mr_init(struct mr_instance *m, const struct mr_host *host, uint32_t seed);
+void mr_process(struct mr_instance *m, uint32_t now_ms, const struct mr_host_time *t);
+void mr_note_in(struct mr_instance *m, unsigned note, unsigned velocity);   /* Held input */
+void mr_knob(struct mr_instance *m, unsigned k, int delta);                 /* k 0..3, current page */
+void mr_next_page(struct mr_instance *m);
+void mr_toggle(struct mr_instance *m);                                      /* rain on/off; off -> all notes off */
+int  mr_raining(const struct mr_instance *m);
+void mr_forget(struct mr_instance *m);                                      /* drop voice table without sending */
+void mr_get_params(const struct mr_instance *m, struct mr_params *p);
+void mr_set_params(struct mr_instance *m, const struct mr_params *p);       /* clamps; track change -> all off first */
+enum { MR_STATE_BYTES = 32 };
+int  mr_state_save(const struct mr_instance *m, uint8_t *out, size_t cap);  /* returns bytes or -1 */
+int  mr_state_load(struct mr_instance *m, const uint8_t *in, size_t n);     /* 0 ok, -1 -> defaults, rain off */
+int  mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms); /* 1 if rows need painting */
+void mr_draw_rows(const struct mr_instance *m, unsigned y0, unsigned rows,
+                  uint16_t *rgb565, unsigned stride_px, uint32_t now_ms);   /* paints rows y0..y0+rows-1, all 240 columns */
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* MIDIRAIN_H */
