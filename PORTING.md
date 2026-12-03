@@ -99,6 +99,20 @@ if (mr_dirty(&inst, &y0, &y1, millis())) {
   todo.
 - La pantalla es blanco sobre negro (grises en RGB565). La tipografía (Jost, bajo
   licencia OFL, ver `licenses/`) va incrustada en `src/mr_font.inc`.
+- **Si no cabe en la flash:** Jost ocupa unos 12 KB. Compila el núcleo con
+  `-DMR_HOST_FONT` y Jost se queda fuera: los textos se dibujan con la fuente
+  5 × 7 del aparato (la que casi todos llevan), a 6 px por letra. El firmware
+  define entonces esta función:
+
+  ```c
+  /* Las cinco columnas del carácter c (bit 0 = fila de arriba), o NULL si va en
+   * blanco. c es ASCII imprimible; las minúsculas llegan tal cual, así que una
+   * fuente sin ellas las pasa a mayúsculas. */
+  const uint8_t *mr_host_glyph(unsigned char c);
+  ```
+
+  Así lo hace el FM1, que tiene la flash llena. Las pruebas de este modo:
+  `make -C tests test-host`.
 
 ## 5. Guardar y cargar el estado
 

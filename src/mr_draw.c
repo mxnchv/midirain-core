@@ -14,12 +14,14 @@
 
 #include "mr_internal.h"
 
+#ifndef MR_HOST_FONT
 struct mr_glyph { uint16_t off; uint8_t adv; int8_t x0, y0; uint8_t w, h; };
 
 #include "mr_font.inc"
 
 _Static_assert(MR_FONT_INC_FACES == MR_FONT_FACES, "mr_font.inc faces differ from mr_internal.h");
 _Static_assert(MR_FONT_INC_GLYPHS == 96, "mr_font.inc: ASCII 32..126 plus U+00B7");
+#endif
 
 enum {
     SW = MR_SCREEN_W, SH = MR_SCREEN_H,
@@ -78,6 +80,24 @@ static int next_glyph(const unsigned char **ps) {
     return (c >= 32u && c <= 126u) ? (int)(c - 32u) : -1;
 }
 
+#ifdef MR_HOST_FONT
+/* The host's 5 x 7 font (see midirain.h): every face uses it, 6 px per character, sitting on
+ * the baseline. The middle dot is ours, as the small fonts of devices rarely have it. */
+enum { HOST_ADV_Q4 = 6 * 16 };
+static const uint8_t kMiddleDot[5] = {0, 0, 0x08, 0, 0};
+
+int mr_text_width(unsigned face, const char *s, int track_q4) {
+    const unsigned char *p = (const unsigned char *)s;
+    int w = 0, n = 0, g;
+    if (face >= MR_FONT_FACES || !s) return 0;
+    while ((g = next_glyph(&p)) != -2) {
+        if (g < 0) continue;
+        w += HOST_ADV_Q4 + (n ? track_q4 : 0);
+        ++n;
+    }
+    return w;
+}
+#else
 int mr_text_width(unsigned face, const char *s, int track_q4) {
     const unsigned char *p = (const unsigned char *)s;
     int w = 0, n = 0, g;
@@ -89,9 +109,33 @@ int mr_text_width(unsigned face, const char *s, int track_q4) {
     }
     return w;
 }
+#endif
 
 enum { LEFT, CENTER, RIGHT };
 
+#ifdef MR_HOST_FONT
+static void text(const struct band *b, unsigned face, const char *s, int x, int baseline,
+                 unsigned a, int track_q4, int align) {
+    const unsigned char *p = (const unsigned char *)s;
+    int pen = x * 16, g, n = 0, row, col;
+    if (!rows_hit(b, baseline - 7, baseline)) return;
+    if (align == CENTER) pen -= mr_text_width(face, s, track_q4) / 2;
+    else if (align == RIGHT) pen -= mr_text_width(face, s, track_q4);
+    while ((g = next_glyph(&p)) != -2) {
+        const uint8_t *shape;
+        int gx;
+        if (g < 0) continue;
+        if (n++) pen += track_q4;
+        shape = g == 95 ? kMiddleDot : mr_host_glyph((unsigned char)(g + 32));
+        gx = (pen + 8) / 16;
+        if (shape)
+            for (col = 0; col < 5; ++col)
+                for (row = 0; row < 7; ++row)
+                    if (shape[col] & (1u << row)) plot(b, gx + col, baseline - 7 + row, a);
+        pen += HOST_ADV_Q4;
+    }
+}
+#else
 static void text(const struct band *b, unsigned face, const char *s, int x, int baseline,
                  unsigned a, int track_q4, int align) {
     const unsigned char *p = (const unsigned char *)s;
@@ -119,6 +163,7 @@ static void text(const struct band *b, unsigned face, const char *s, int x, int 
         pen += gl->adv;
     }
 }
+#endif
 
 /* ---------------------------------------------------------------- shapes */
 
@@ -314,6 +359,7 @@ static void draw_bottom(const struct band *b, const struct mr_instance *m, const
     for (k = 0; k < 4; ++k) {
         int x = 30 + 60 * (int)k;
         text(b, MR_FONT_REG_9, f[k].label, x, 226, f[k].dim ? A_DIM_LABEL : A_MID, 0, CENTER);
+        fit(f[k].value, MR_FONT_REG_10_5, 58 * 16);
         text(b, MR_FONT_REG_10_5, f[k].value, x, 237, f[k].dim ? A_DIM : 255u, 0, CENTER);
     }
 }

@@ -314,6 +314,36 @@ static void t_invalidate_and_clock(void) {
     CHECK(max_grey(g_img, 215, 227) >= 9 && max_grey(g_img, 215, 227) <= 11);   /* alpha 39 peaked at 8 */
 }
 
+#ifdef MR_HOST_FONT
+extern unsigned host_font_calls;
+
+/* Host font: 6 px per character, the host draws every letter, text sits on its baseline and
+ * a footer value never spills into the next column. */
+static void t_host_font(void) {
+    struct mr_instance m;
+    unsigned k, x;
+    CHECK_EQ(mr_text_width(MR_FONT_REG_9, "Density", 0), 7 * 6 * 16);
+    CHECK_EQ(mr_text_width(MR_FONT_LIGHT_11, "ab", 16), 2 * 6 * 16 + 16);
+    CHECK_EQ(mr_text_width(MR_FONT_REG_10_5, "T1 \xC2\xB7 DX7", 0), 8 * 6 * 16);
+    setup(&m, 1);
+    host_font_calls = 0;
+    render(&m, g_img, 240, 0);
+    CHECK(host_font_calls > 0);
+    /* wordmark "midirain": 8 glyphs from x 10, rows 10..16 (baseline 17), nothing on row 17 */
+    CHECK(any_lit(g_img, 10, 15, 10, 17));
+    CHECK(!any_lit(g_img, 0, 110, 17, 18));
+    /* footer values on rows 230..236 stay inside their 60 px columns */
+    for (k = 0; k < 3; ++k) {
+        mr_next_page(&m);
+        render(&m, g_img, 240, 0);
+        for (x = 0; x < 4; ++x) {
+            unsigned edge = 60 * x;
+            if (x) CHECK(!any_lit(g_img, edge, edge + 1, 230, 237));
+        }
+    }
+}
+#endif
+
 void test_draw(void) {
     t_layout();
     t_track_name();
@@ -322,4 +352,7 @@ void test_draw(void) {
     t_many_columns();
     t_empty_columns();
     t_invalidate_and_clock();
+#ifdef MR_HOST_FONT
+    t_host_font();
+#endif
 }

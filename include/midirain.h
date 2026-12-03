@@ -75,6 +75,14 @@ void mr_invalidate(struct mr_instance *m);
 void mr_draw_rows(const struct mr_instance *m, unsigned y0, unsigned rows,
                   uint16_t *rgb565, unsigned stride_px, uint32_t now_ms);
 
+/* Letters. By default the core carries Jost (about 12 KB). Built with MR_HOST_FONT defined,
+ * it leaves Jost out and the host supplies a 5 x 7 font, the usual small font of devices:
+ * the five columns of character c (bit 0 is the top row), or NULL for a blank. c is printable
+ * ASCII; lowercase comes as is, so a font without it maps it to uppercase. */
+#ifdef MR_HOST_FONT
+const uint8_t *mr_host_glyph(unsigned char c);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

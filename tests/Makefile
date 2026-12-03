@@ -5,14 +5,19 @@ TESTS   := $(filter-out dump_frames.c,$(wildcard *.c))
 BIN     := test_bin
 OBJDIR  := obj
 
-.PHONY: all test strict frames clean
-all: test
+.PHONY: all test test-host strict frames clean
+all: test test-host
 
 test: $(BIN)
 	./$(BIN)
 
 $(BIN): $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h check.h)
 	$(CC) $(CFLAGS) $(SRCS) $(TESTS) -o $@
+
+# The same tests with MR_HOST_FONT: no Jost, the host's 5 x 7 font (host_font.c).
+test-host: $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h check.h)
+	$(CC) $(CFLAGS) -DMR_HOST_FONT $(SRCS) $(TESTS) -o $(BIN)_host
+	./$(BIN)_host
 
 # Core rules: freestanding compile; besides calls between src/ files, only memset/memcpy
 # may stay undefined (bzero too: Apple clang lowers memset(p, 0, n) to it).
@@ -37,4 +42,4 @@ frames: $(SRCS) dump_frames.c
 	./out/dump_frames
 
 clean:
-	rm -rf $(BIN) $(OBJDIR) out
+	rm -rf $(BIN) $(BIN)_host $(OBJDIR) out
