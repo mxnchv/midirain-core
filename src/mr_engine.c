@@ -94,7 +94,7 @@ unsigned mr_velocity_for(const struct mr_engine *e, unsigned r255) {
  * keeps its flash. */
 static void rebuild_columns(struct mr_engine *e) {
     unsigned n = 0, i;
-    if (e->p.mode == 1) {
+    if (MR_HELD(&e->p)) {
         for (i = 0; i < 128u; ++i)
             if ((e->held[i >> 3] >> (i & 7u)) & 1u) e->cols[n++] = (uint8_t)i;
     } else {
@@ -128,6 +128,7 @@ void mr_engine_set(struct mr_engine *e, const struct mr_params *p) {
         rebuild_columns(e);
 }
 
+#ifndef MR_NO_HELD
 void mr_engine_note_input(struct mr_engine *e, unsigned pitch, unsigned velocity) {
     if (pitch > 127u) return;
     if (velocity > 0u) e->held[pitch >> 3] = (uint8_t)(e->held[pitch >> 3] | (1u << (pitch & 7u)));
@@ -139,6 +140,7 @@ void mr_engine_held_clear(struct mr_engine *e) {
     memset(e->held, 0, sizeof e->held);
     if (e->p.mode == 1) rebuild_columns(e);
 }
+#endif
 
 static void spawn(struct mr_engine *e) {
     struct mr_drop *d = &e->drops[e->n_drops++];

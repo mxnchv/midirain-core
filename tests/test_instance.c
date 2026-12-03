@@ -115,10 +115,12 @@ static void t_changes_off(void) {
     open = count(&r, 0x90) - count(&r, 0x80);
     offs = count(&r, 0x80);
     CHECK(open > 0);
+#ifndef MR_NO_HELD
     mr_get_params(&m, &p);
     p.mode = 1;
     mr_set_params(&m, &p);
     CHECK_EQ(count(&r, 0x80), offs + open);
+#endif
 
     /* track clamped to track_count-1; forced 0 without count */
     mr_get_params(&m, &p); p.track = 9; mr_set_params(&m, &p); mr_get_params(&m, &p);
@@ -190,6 +192,7 @@ static void t_gap(void) {
     }
 }
 
+#ifndef MR_NO_HELD
 static void t_held(void) {
     struct rec r; struct mr_host h = mk(&r);
     struct mr_instance m;
@@ -204,6 +207,7 @@ static void t_held(void) {
     for (unsigned i = 0; i < r.n; ++i)
         if (r.ev[i].status == 0x90) CHECK(r.ev[i].note == 61 || r.ev[i].note == 65);
 }
+#endif
 
 static void t_sync_free_flush(void) {
     struct rec r; struct mr_host h = mk(&r);
@@ -329,6 +333,7 @@ static void t_flood_cap(void) {
     CHECK(worst <= 16);
 }
 
+#ifndef MR_NO_HELD
 static void t_held_clear(void) {
     struct rec r; struct mr_host h = mk(&r);
     struct mr_instance m;
@@ -348,6 +353,7 @@ static void t_held_clear(void) {
         CHECK_EQ(count(&r, 0x90), ons);
     }
 }
+#endif
 
 void test_instance(void) {
     t_init();
@@ -357,10 +363,14 @@ void test_instance(void) {
     t_toggle_off();
     t_forget();
     t_gap();
+#ifndef MR_NO_HELD
     t_held();
+#endif
     t_sync_free_flush();
     t_state();
     t_state_load_off_drops_queue();
     t_flood_cap();
+#ifndef MR_NO_HELD
     t_held_clear();
+#endif
 }

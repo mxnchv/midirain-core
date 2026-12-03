@@ -61,7 +61,11 @@ void mr_params_clamp(struct mr_params *p) {
     p->distance = (uint8_t)clampu(p->distance, 100);
     p->length_ms = p->length_ms < LEN_MIN ? (uint16_t)LEN_MIN
                  : (p->length_ms > LEN_MAX ? (uint16_t)LEN_MAX : p->length_ms);
+#ifdef MR_NO_HELD
+    p->mode = 0;
+#else
     p->mode = p->mode ? 1 : 0;
+#endif
     p->tonic = (uint8_t)clampu(p->tonic, 11);
     p->scale = (uint8_t)clampu(p->scale, MR_NUM_SCALES - 1);
     p->low = (uint8_t)clampu(p->low, 127);

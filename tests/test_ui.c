@@ -81,17 +81,26 @@ static void t_play_page(void) {
     struct mr_instance m; setup(&m, 1);
     struct mr_field f[4];
     mr_ui_fields(&m, 2, f);
+#ifdef MR_NO_HELD
+    CHECK_STR(f[0].label, "");       CHECK_STR(f[0].value, "");   /* no Mode */
+#else
     CHECK_STR(f[0].label, "Mode");   CHECK_STR(f[0].value, "Scale");
+#endif
     CHECK_STR(f[1].label, "Length"); CHECK_STR(f[1].value, "150 ms");
     CHECK_STR(f[2].label, "Sync");   CHECK_STR(f[2].value, "Free");
     CHECK_STR(f[3].label, "Track");  CHECK_STR(f[3].value, "T1");
     mr_next_page(&m); mr_next_page(&m);
 
+#ifdef MR_NO_HELD
+    mr_knob(&m, 0, 1);  CHECK_EQ(P(&m).mode, 0);      /* K1 does nothing */
+    mr_knob(&m, 0, -1); CHECK_EQ(P(&m).mode, 0);
+#else
     mr_knob(&m, 0, 1);  CHECK_EQ(P(&m).mode, 1);
     mr_knob(&m, 0, 7);  CHECK_EQ(P(&m).mode, 1);
     mr_ui_fields(&m, 2, f); CHECK_STR(f[0].value, "Held");
     mr_knob(&m, 0, 0);  CHECK_EQ(P(&m).mode, 1);
     mr_knob(&m, 0, -1); CHECK_EQ(P(&m).mode, 0);
+#endif
 
     {
         uint16_t l = P(&m).length_ms;
@@ -136,7 +145,11 @@ static void t_dim(void) {
     mr_next_page(&m); mr_next_page(&m);
     mr_knob(&m, 0, 1);            /* Held */
     mr_ui_fields(&m, 1, f);
+#ifdef MR_NO_HELD
+    for (int i = 0; i < 4; ++i) CHECK_EQ(f[i].dim, 0);   /* nothing to dim without Held */
+#else
     for (int i = 0; i < 4; ++i) CHECK_EQ(f[i].dim, 1);
+#endif
     mr_ui_fields(&m, 0, f);
     for (int i = 0; i < 4; ++i) CHECK_EQ(f[i].dim, 0);
     mr_ui_fields(&m, 2, f);
@@ -209,10 +222,14 @@ static void t_public_page_field(void) {
     mr_next_page(&m);
     CHECK_EQ(mr_page(&m), 2);
     CHECK_EQ(mr_field(&m, 3, l, v), 0); CHECK_STR(l, "Track"); CHECK_STR(v, "T1");
+#ifndef MR_NO_HELD
     mr_get_params(&m, &p); p.mode = 1; mr_set_params(&m, &p);
     CHECK_EQ(mr_field(&m, 0, l, v), 0); CHECK_STR(v, "Held");
     mr_next_page(&m); mr_next_page(&m);             /* Notes, dimmed in Held */
     CHECK_EQ(mr_field(&m, 2, l, v), 1); CHECK_STR(l, "Low");
+#else
+    (void)p;
+#endif
     /* no tracks: hidden Track field */
     setup(&m, 0);
     mr_next_page(&m); mr_next_page(&m);

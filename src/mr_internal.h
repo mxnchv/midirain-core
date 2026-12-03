@@ -88,10 +88,17 @@ void mr_engine_init(struct mr_engine *e, uint32_t seed);
 /* Applies (a clamped copy of) p. Columns rebuilt if mode/tonic/scale/low/high changed;
  * switching to Free drops the queue (flush first to keep it). */
 void mr_engine_set(struct mr_engine *e, const struct mr_params *p);
+/* MR_NO_HELD builds midirain without Held mode, for firmwares short of Flash: mode is always
+ * 0 (Scale), there is no note input and the Mode field is hidden. */
+#ifdef MR_NO_HELD
+#define MR_HELD(p) 0
+#else
+#define MR_HELD(p) ((p)->mode == 1)
 /* A note at the input (Held mode); velocity 0 = note off. */
 void mr_engine_note_input(struct mr_engine *e, unsigned pitch, unsigned velocity);
 /* Forgets every held input note (columns rebuilt in Held mode). */
 void mr_engine_held_clear(struct mr_engine *e);
+#endif
 /* Advances by dt_ms (capped at MR_MAX_DT_MS); t_ms is the clock at the end of the step.
  * Free: impacts are written to out, at most cap: the loudest cap of them (the others only
  * flash). Sync: queued. Returns the number of notes written. */

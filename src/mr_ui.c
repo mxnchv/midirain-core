@@ -65,7 +65,7 @@ void mr_ui_fields(const struct mr_instance *m, unsigned page, struct mr_field ou
         out[3].label = "Distance"; fmt_num(out[3].value, p->distance, " %");
         break;
     case 1:
-        dim = p->mode == 1 ? 1u : 0u;
+        dim = MR_HELD(p) ? 1u : 0u;
         out[0].label = "Root";  note_letter(out[0].value, p->tonic);
         out[1].label = "Scale"; fmt_str(out[1].value, mr_scale_name(p->scale));
         out[2].label = "Low";   fmt_str(out[2].value, mr_note_name(p->low, nm));
@@ -73,7 +73,9 @@ void mr_ui_fields(const struct mr_instance *m, unsigned page, struct mr_field ou
         for (i = 0; i < 4; ++i) out[i].dim = dim;
         break;
     default:
-        out[0].label = "Mode";   fmt_str(out[0].value, p->mode == 1 ? "Held" : "Scale");
+#ifndef MR_NO_HELD   /* without Held there is no Mode: the field stays empty */
+        out[0].label = "Mode";   fmt_str(out[0].value, MR_HELD(p) ? "Held" : "Scale");
+#endif
         out[1].label = "Length"; fmt_num(out[1].value, p->length_ms, " ms");
         out[2].label = "Sync";   fmt_str(out[2].value, mr_sync_label(p->sync));
         tc = track_count(s);
@@ -133,7 +135,11 @@ void mr_knob(struct mr_instance *m, unsigned k, int delta) {
         break;
     default:
         switch (k) {
+#ifdef MR_NO_HELD
+        case 0: return;
+#else
         case 0: p.mode = delta > 0 ? 1u : 0u; break;
+#endif
         case 1: p.length_ms = mr_length_step(p.length_ms, delta); break;
         case 2: p.sync = (uint8_t)clampi(p.sync + delta, 0, MR_NUM_SYNCS - 1); break;
         default:

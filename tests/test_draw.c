@@ -266,6 +266,7 @@ static void t_empty_columns(void) {
     CHECK_EQ(clusters(g_img, 215, H, 8, c), 4);
 }
 
+#ifndef MR_NO_HELD
 static unsigned max_grey(const uint16_t *img, unsigned y0, unsigned y1) {
     unsigned mx = 0;
     for (unsigned y = y0; y < y1; ++y)
@@ -273,6 +274,7 @@ static unsigned max_grey(const uint16_t *img, unsigned y0, unsigned y1) {
             if (grey(img[y * W + x]) > mx) mx = grey(img[y * W + x]);
     return mx;
 }
+#endif
 
 static void t_invalidate_and_clock(void) {
     static struct mr_instance m;
@@ -306,6 +308,7 @@ static void t_invalidate_and_clock(void) {
     (void)mr_dirty(&m, &y0, &y1, now);
     CHECK_EQ(mr_dirty(&m, &y0, &y1, now - 20 + 60), 1);
 
+#ifndef MR_NO_HELD
     /* dim labels use alpha 46 (at most green 11 of 63) */
     mr_get_params(&m, &p);
     p.mode = 1;
@@ -313,6 +316,9 @@ static void t_invalidate_and_clock(void) {
     mr_next_page(&m);                               /* Notes page, dimmed in Held */
     render(&m, g_img, 16, now + 600);
     CHECK(max_grey(g_img, 215, 227) >= 9 && max_grey(g_img, 215, 227) <= 11);   /* alpha 39 peaked at 8 */
+#else
+    (void)p;
+#endif
 }
 
 #ifdef MR_HOST_FONT

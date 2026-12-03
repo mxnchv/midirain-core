@@ -32,7 +32,9 @@ static void ed_dist100(struct mr_params *p) { p->distance = 100; }
 static void ed_dense(struct mr_params *p) { p->density = 100; }
 static void ed_dense_slow(struct mr_params *p) { p->density = 100; p->fall = 0; }
 static void ed_density0(struct mr_params *p) { p->density = 0; }
+#ifndef MR_NO_HELD
 static void ed_held(struct mr_params *p) { p->mode = 1; p->density = 80; }
+#endif
 static void ed_sync(struct mr_params *p) { p->sync = 3; p->density = 90; }
 static void ed_empty_scale(struct mr_params *p) { p->scale = 0; p->low = 1; p->high = 1; p->density = 90; }
 
@@ -70,6 +72,7 @@ static void test_density(void) {
     CHECK_EQ(g_e.n_drops, 0);
 }
 
+#ifndef MR_NO_HELD
 static void test_held(void) {
     mr_engine_init(&g_e, 3);
     set(&g_e, ed_held);
@@ -90,6 +93,7 @@ static void test_held(void) {
     CHECK(g_e.n_drops > 0); /* it rains in silence */
     CHECK(g_e.n_splashes > 0);
 }
+#endif
 
 static void test_free_notes(void) {
     unsigned n;
@@ -231,6 +235,7 @@ static void test_flush_cap(void) {
     CHECK_EQ(mr_engine_flush(&g_e, 2000, NULL, 0), 0);
 }
 
+#ifndef MR_NO_HELD
 static void test_held_clear(void) {
     mr_engine_init(&g_e, 3);
     set(&g_e, ed_held);
@@ -241,12 +246,15 @@ static void test_held_clear(void) {
     CHECK_EQ(g_e.n_cols, 0);
     CHECK_EQ(run(&g_e, 0, 3000, NULL), 0);
 }
+#endif
 
 void test_engine(void) {
     CHECK(sizeof(struct mr_engine) <= MR_ENGINE_MAX_BYTES);
     test_velocity();
     test_density();
+#ifndef MR_NO_HELD
     test_held();
+#endif
     test_free_notes();
     test_sync();
     test_dt_cap();
@@ -255,5 +263,7 @@ void test_engine(void) {
     test_empty_columns();
     test_wind_rebase();
     test_flush_cap();
+#ifndef MR_NO_HELD
     test_held_clear();
+#endif
 }

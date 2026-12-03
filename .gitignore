@@ -7,3 +7,4 @@ tests/obj/
 tests/out/
 sim/out/
 tests/test_bin_host
+tests/test_bin_fm1

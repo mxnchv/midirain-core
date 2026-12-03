@@ -73,7 +73,11 @@ void test_tables(void) {
     CHECK_EQ(p.scale, 10);
     CHECK_EQ(p.tonic, 11);
     CHECK_EQ(p.sync, 8);
+#ifdef MR_NO_HELD
+    CHECK_EQ(p.mode, 0);    /* without Held, mode is always Scale */
+#else
     CHECK_EQ(p.mode, 1);
+#endif
     p.wind = 127;
     p.length_ms = 60000;
     p.low = 255;

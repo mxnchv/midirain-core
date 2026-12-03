@@ -113,6 +113,11 @@ if (mr_dirty(&inst, &y0, &y1, millis())) {
 
   Así lo hace el FM1, que tiene la flash llena. Las pruebas de este modo:
   `make -C tests test-host`.
+- **Si aún falta sitio:** `-DMR_NO_HELD` deja fuera el modo Held (alrededor de
+  1 KB entre el núcleo y lo que el firmware necesita para alimentarlo). Mode
+  queda siempre en Scale, el campo Mode de la página Play se queda vacío y no
+  existen `mr_note_in` ni `mr_held_clear`. El FM1 se compila así. Pruebas:
+  `make -C tests test-fm1`.
 
 ## 5. Guardar y cargar el estado
 

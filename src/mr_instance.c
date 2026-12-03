@@ -58,11 +58,13 @@ void mr_process(struct mr_instance *m, uint32_t now_ms, const struct mr_host_tim
     }
 }
 
+#ifndef MR_NO_HELD
 void mr_note_in(struct mr_instance *m, unsigned note, unsigned velocity) {
     mr_engine_note_input(&impl(m)->eng, note, velocity);
 }
 
 void mr_held_clear(struct mr_instance *m) { mr_engine_held_clear(&impl(m)->eng); }
+#endif
 
 /* Empties the engine's queue without playing it. */
 static void drop_queue(struct mr_impl *s) {

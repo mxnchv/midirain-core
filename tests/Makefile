@@ -5,8 +5,8 @@ TESTS   := $(filter-out dump_frames.c,$(wildcard *.c))
 BIN     := test_bin
 OBJDIR  := obj
 
-.PHONY: all test test-host strict frames clean
-all: test test-host
+.PHONY: all test test-host test-fm1 strict frames clean
+all: test test-host test-fm1
 
 test: $(BIN)
 	./$(BIN)
@@ -18,6 +18,11 @@ $(BIN): $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h check
 test-host: $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h check.h)
 	$(CC) $(CFLAGS) -DMR_HOST_FONT $(SRCS) $(TESTS) -o $(BIN)_host
 	./$(BIN)_host
+
+# The FM1 build: host font and no Held mode (MR_NO_HELD).
+test-fm1: $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h check.h)
+	$(CC) $(CFLAGS) -DMR_HOST_FONT -DMR_NO_HELD $(SRCS) $(TESTS) -o $(BIN)_fm1
+	./$(BIN)_fm1
 
 # Core rules: freestanding compile; besides calls between src/ files, only memset/memcpy
 # may stay undefined (bzero too: Apple clang lowers memset(p, 0, n) to it).
@@ -42,4 +47,4 @@ frames: $(SRCS) dump_frames.c
 	./out/dump_frames
 
 clean:
-	rm -rf $(BIN) $(BIN)_host $(OBJDIR) out
+	rm -rf $(BIN) $(BIN)_host $(BIN)_fm1 $(OBJDIR) out
