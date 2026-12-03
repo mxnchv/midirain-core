@@ -74,8 +74,8 @@ struct mr_engine {
     uint8_t  n_splashes, n_cols, n_queue, pad_;
     uint8_t  held[16];              /* bit per MIDI note held at the input */
     uint8_t  cols[MR_MAX_COLS];     /* column pitches, ascending */
-    uint8_t  flash_v[MR_MAX_COLS];  /* last velocity per column, 0 = no flash */
-    uint16_t flash_t[MR_MAX_COLS];  /* low 16 bits of its time (ms) */
+    uint8_t  flash_v[128];          /* last velocity per pitch, 0 = no flash */
+    uint16_t flash_t[128];          /* low 16 bits of its time (ms) */
     struct mr_queued queue[MR_MAX_COLS];
     struct mr_drop drops[MR_MAX_DROPS];
     struct mr_splash splashes[MR_MAX_SPLASHES];
@@ -90,12 +90,16 @@ void mr_engine_init(struct mr_engine *e, uint32_t seed);
 void mr_engine_set(struct mr_engine *e, const struct mr_params *p);
 /* A note at the input (Held mode); velocity 0 = note off. */
 void mr_engine_note_input(struct mr_engine *e, unsigned pitch, unsigned velocity);
+/* Forgets every held input note (columns rebuilt in Held mode). */
+void mr_engine_held_clear(struct mr_engine *e);
 /* Advances by dt_ms (capped at MR_MAX_DT_MS); t_ms is the clock at the end of the step.
- * Free: impacts are written to out (at most cap; extra ones only flash). Sync: queued.
- * Returns the number of notes written. */
+ * Free: impacts are written to out, at most cap: the loudest cap of them (the others only
+ * flash). Sync: queued. Returns the number of notes written. */
 unsigned mr_engine_step(struct mr_engine *e, uint32_t dt_ms, uint32_t t_ms,
                         struct mr_note *out, unsigned cap);
-/* Grid pulse: plays the queue (one note per pitch, the loudest), empties it. */
+/* Grid pulse: plays the queue (one note per pitch, the loudest), empties it. At most cap
+ * notes are written, the loudest ones; every queued pitch flashes. cap 0 (out may be NULL)
+ * just drops the queue. */
 unsigned mr_engine_flush(struct mr_engine *e, uint32_t t_ms, struct mr_note *out, unsigned cap);
 unsigned mr_engine_queued(const struct mr_engine *e);
 /* Velocity for closeness r255/255 at the current Distance (window of 88 inside 1..127). */

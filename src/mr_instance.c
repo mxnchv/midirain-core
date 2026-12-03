@@ -38,7 +38,7 @@ void mr_init(struct mr_instance *m, const struct mr_host *host, uint32_t seed) {
 void mr_process(struct mr_instance *m, uint32_t now_ms, const struct mr_host_time *t) {
     struct mr_impl *s = impl(m);
     struct mr_host_time zero;
-    struct mr_note notes[MR_MAX_COLS];
+    struct mr_note notes[MR_VOICES];   /* a batch plays at most one note per voice */
     uint32_t dt = s->have_last ? now_ms - s->last_ms : 0;
     unsigned n;
 
@@ -49,11 +49,11 @@ void mr_process(struct mr_instance *m, uint32_t now_ms, const struct mr_host_tim
     mr_voices_poll(&s->voices, &s->host, now_ms);
     if (!s->raining) return;
 
-    n = mr_engine_step(&s->eng, dt, now_ms, notes, MR_MAX_COLS);
+    n = mr_engine_step(&s->eng, dt, now_ms, notes, MR_VOICES);
     if (!t->mute_new_notes) play_notes(s, notes, n, now_ms);
 
     if (mr_grid_poll(&s->grid, s->params.sync, t, now_ms, mr_engine_queued(&s->eng))) {
-        n = mr_engine_flush(&s->eng, now_ms, notes, MR_MAX_COLS);
+        n = mr_engine_flush(&s->eng, now_ms, notes, MR_VOICES);
         if (!t->mute_new_notes) play_notes(s, notes, n, now_ms);
     }
 }
@@ -62,10 +62,11 @@ void mr_note_in(struct mr_instance *m, unsigned note, unsigned velocity) {
     mr_engine_note_input(&impl(m)->eng, note, velocity);
 }
 
+void mr_held_clear(struct mr_instance *m) { mr_engine_held_clear(&impl(m)->eng); }
+
 /* Empties the engine's queue without playing it. */
 static void drop_queue(struct mr_impl *s) {
-    struct mr_note scratch[MR_MAX_COLS];
-    (void)mr_engine_flush(&s->eng, s->last_ms, scratch, MR_MAX_COLS);
+    (void)mr_engine_flush(&s->eng, s->last_ms, NULL, 0);
 }
 
 void mr_toggle(struct mr_instance *m) {
@@ -99,8 +100,8 @@ void mr_set_params(struct mr_instance *m, const struct mr_params *p) {
         mr_voices_all_off(&s->voices, &s->host);
 
     if (q.sync == 0 && s->params.sync != 0 && mr_engine_queued(&s->eng) > 0) {
-        struct mr_note notes[MR_MAX_COLS];
-        unsigned n = mr_engine_flush(&s->eng, s->last_ms, notes, MR_MAX_COLS);
+        struct mr_note notes[MR_VOICES];
+        unsigned n = mr_engine_flush(&s->eng, s->last_ms, notes, MR_VOICES);
         play_notes(s, notes, n, s->last_ms);   /* queued notes play when switching to Free */
     }
 

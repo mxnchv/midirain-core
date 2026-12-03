@@ -70,30 +70,16 @@ unsigned mr_velocity_for(const struct mr_engine *e, unsigned r255) {
     return v < 1u ? 1u : (v > 127u ? 127u : v);
 }
 
+/* Flashes are kept per pitch, so the column list is rebuilt in place and a note that stays
+ * keeps its flash. */
 static void rebuild_columns(struct mr_engine *e) {
-    uint8_t cols[MR_MAX_COLS], fv[MR_MAX_COLS];
-    uint16_t ft[MR_MAX_COLS];
-    unsigned n = 0, i, j = 0;
+    unsigned n = 0, i;
     if (e->p.mode == 1) {
         for (i = 0; i < 128u; ++i)
-            if ((e->held[i >> 3] >> (i & 7u)) & 1u) cols[n++] = (uint8_t)i;
+            if ((e->held[i >> 3] >> (i & 7u)) & 1u) e->cols[n++] = (uint8_t)i;
     } else {
-        n = mr_scale_columns(e->p.tonic, e->p.scale, e->p.low, e->p.high, cols);
+        n = mr_scale_columns(e->p.tonic, e->p.scale, e->p.low, e->p.high, e->cols);
     }
-    /* keep the flash of a note that is still there (both lists ascending) */
-    for (i = 0; i < n; ++i) {
-        while (j < e->n_cols && e->cols[j] < cols[i]) ++j;
-        if (j < e->n_cols && e->cols[j] == cols[i]) {
-            fv[i] = e->flash_v[j];
-            ft[i] = e->flash_t[j];
-        } else {
-            fv[i] = 0;
-            ft[i] = 0;
-        }
-    }
-    memcpy(e->cols, cols, n);
-    memcpy(e->flash_v, fv, n);
-    memcpy(e->flash_t, ft, n * sizeof ft[0]);
     e->n_cols = (uint8_t)n;
 }
 
@@ -129,6 +115,11 @@ void mr_engine_note_input(struct mr_engine *e, unsigned pitch, unsigned velocity
     if (e->p.mode == 1) rebuild_columns(e);
 }
 
+void mr_engine_held_clear(struct mr_engine *e) {
+    memset(e->held, 0, sizeof e->held);
+    if (e->p.mode == 1) rebuild_columns(e);
+}
+
 static void spawn(struct mr_engine *e) {
     struct mr_drop *d = &e->drops[e->n_drops++];
     /* same order of draws as the plugin: r, x, y */
@@ -146,9 +137,28 @@ static void spawn(struct mr_engine *e) {
     d->r = (uint8_t)(((r32 >> 16) * 255u + 32768u) >> 16);
 }
 
-static void flash(struct mr_engine *e, unsigned col, unsigned velocity, uint32_t t) {
-    e->flash_v[col] = (uint8_t)velocity;
-    e->flash_t[col] = (uint16_t)t;
+static void flash(struct mr_engine *e, unsigned pitch, unsigned velocity, uint32_t t) {
+    e->flash_v[pitch & 127u] = (uint8_t)velocity;
+    e->flash_t[pitch & 127u] = (uint16_t)t;
+}
+
+/* Adds a note to out; when out is full (cap) it takes the place of the quietest one if it is
+ * louder, so a batch keeps the loudest `cap` notes. */
+static void emit(struct mr_note *out, unsigned cap, unsigned *nout, unsigned pitch, unsigned velocity,
+                 uint32_t t) {
+    unsigned i, q;
+    if (*nout < cap) {
+        q = (*nout)++;
+    } else {
+        if (cap == 0) return;
+        q = 0;
+        for (i = 1; i < cap; ++i)
+            if (out[i].velocity < out[q].velocity) q = i;
+        if (velocity <= out[q].velocity) return;
+    }
+    out[q].pitch = (uint8_t)pitch;
+    out[q].velocity = (uint8_t)velocity;
+    out[q].t = t;
 }
 
 static void impact(struct mr_engine *e, const struct mr_drop *d, uint32_t t, struct mr_note *out,
@@ -168,13 +178,8 @@ static void impact(struct mr_engine *e, const struct mr_drop *d, uint32_t t, str
     v = mr_velocity_for(e, d->r);
     pitch = e->cols[c];
     if (e->p.sync == 0) {
-        if (*nout < cap) {
-            out[*nout].pitch = (uint8_t)pitch;
-            out[*nout].velocity = (uint8_t)v;
-            out[*nout].t = t;
-            ++*nout;
-        }
-        flash(e, c, v, t);
+        emit(out, cap, nout, pitch, v, t);
+        flash(e, pitch, v, t);
         return;
     }
     /* several drops on the same note in one grid step: one note, the loudest */
@@ -219,23 +224,17 @@ unsigned mr_engine_step(struct mr_engine *e, uint32_t dt_ms, uint32_t t_ms, stru
     for (i = 0; i < e->n_splashes; ++i)
         if ((uint16_t)((uint16_t)t_ms - e->splashes[i].t) < MR_SPLASH_LIFE_MS) e->splashes[keep++] = e->splashes[i];
     e->n_splashes = (uint8_t)keep;
-    for (i = 0; i < e->n_cols; ++i)
+    for (i = 0; i < 128u; ++i)
         if (e->flash_v[i] && (uint16_t)((uint16_t)t_ms - e->flash_t[i]) >= MR_FLASH_LIFE_MS) e->flash_v[i] = 0;
     return nout;
 }
 
 unsigned mr_engine_flush(struct mr_engine *e, uint32_t t_ms, struct mr_note *out, unsigned cap) {
-    unsigned i, c, nout = 0;
+    unsigned i, nout = 0;
     for (i = 0; i < e->n_queue; ++i) {
         const struct mr_queued *q = &e->queue[i];
-        if (nout < cap) {
-            out[nout].pitch = q->pitch;
-            out[nout].velocity = q->velocity;
-            out[nout].t = t_ms;
-            ++nout;
-        }
-        for (c = 0; c < e->n_cols; ++c)
-            if (e->cols[c] == q->pitch) flash(e, c, q->velocity, t_ms);
+        emit(out, cap, &nout, q->pitch, q->velocity, t_ms);
+        flash(e, q->pitch, q->velocity, t_ms);
     }
     e->n_queue = 0;
     return nout;

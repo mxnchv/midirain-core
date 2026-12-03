@@ -302,6 +302,53 @@ static void t_state(void) {
     CHECK_EQ(mr_state_load(&m2, c, sizeof c), 0);
 }
 
+static void t_flood_cap(void) {
+    /* Sync 1/2, Density 100, Chromatic 0..127: one grid line queues dozens of pitches, but
+     * a poll sends at most 8 offs + 8 ons */
+    static struct rec r;
+    struct mr_host h = mk(&r);
+    struct mr_instance m;
+    struct mr_params p;
+    struct mr_host_time t = {0};
+    unsigned worst = 0, lines = 0;
+    t.bpm = 120;
+    mr_init(&m, &h, 11);
+    mr_get_params(&m, &p);
+    p.sync = 8; p.density = 100; p.fall = 100; p.scale = 10; p.low = 0; p.high = 127; p.length_ms = 2000;
+    mr_set_params(&m, &p);
+    mr_toggle(&m);
+    for (uint32_t now = 0; now <= 30000; now += 10) {
+        unsigned q = mr_engine_queued(&((struct mr_impl *)&m)->eng);
+        r.n = 0;                /* count what this poll sends */
+        mr_process(&m, now, &t);
+        if (r.n > worst) worst = r.n;
+        if (q > 8 && mr_engine_queued(&((struct mr_impl *)&m)->eng) == 0) ++lines;
+    }
+    CHECK(lines > 10);          /* the scenario really floods */
+    CHECK(worst > 8);
+    CHECK(worst <= 16);
+}
+
+static void t_held_clear(void) {
+    struct rec r; struct mr_host h = mk(&r);
+    struct mr_instance m;
+    struct mr_params p;
+    mr_init(&m, &h, 5);
+    mr_get_params(&m, &p); p.mode = 1; p.density = 100; mr_set_params(&m, &p);
+    mr_note_in(&m, 61, 100);
+    mr_toggle(&m);
+    run(&m, 0, 2000, &T0);
+    CHECK(count(&r, 0x90) > 0);
+    mr_held_clear(&m);
+    CHECK_EQ(((struct mr_impl *)&m)->eng.n_cols, 0);
+    run(&m, 3000, 3000, &T0);   /* voices end; nothing new starts */
+    {
+        unsigned ons = count(&r, 0x90);
+        run(&m, 6010, 3000, &T0);
+        CHECK_EQ(count(&r, 0x90), ons);
+    }
+}
+
 void test_instance(void) {
     t_init();
     t_rain_free();
@@ -314,4 +361,6 @@ void test_instance(void) {
     t_sync_free_flush();
     t_state();
     t_state_load_off_drops_queue();
+    t_flood_cap();
+    t_held_clear();
 }

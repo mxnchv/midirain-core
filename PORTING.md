@@ -63,6 +63,7 @@ El núcleo no lee botones; el firmware los traduce:
 | Botón SEL (cambiar de página) | `mr_next_page(&inst)` (Rain → Notes → Play → Rain) |
 | Botón PLAY | `mr_toggle(&inst)` (lluvia sí/no; al apagar manda todos los note-off) |
 | Tecla mantenida (modo Held) | `mr_note_in(&inst, nota, velocidad)`; velocidad 0 = suelta |
+| Pánico, All Notes Off (CC123/CC120), controlador desconectado | `mr_held_clear(&inst)` (olvida las teclas mantenidas) |
 | Estado de la lluvia | `mr_raining(&inst)` |
 
 Para saber qué página está activa y qué rótulo y valor lleva cada knob, usa
@@ -116,7 +117,13 @@ con `mr_toggle`.
 
 Si el firmware corta el sonido por su cuenta (por ejemplo al parar el
 transporte) y descarta las notas abiertas sin mandar note-off, llama a
-`mr_forget(&inst)`: olvida la tabla de voces sin enviar nada.
+`mr_forget(&inst)`: olvida la tabla de voces sin enviar nada. Si además se
+pierden los note-off de entrada (pánico, controlador desconectado, All Notes
+Off), llama a `mr_held_clear(&inst)` para que ninguna columna Held quede fija.
+
+Cada `mr_process` manda como mucho 16 mensajes (8 note-off y 8 note-on): de las
+notas que caen a la vez (una línea de Sync, o varias gotas en el mismo paso)
+suenan solo las 8 más fuertes, una por voz.
 
 ## 6. Lo que siempre decide el adaptador
 

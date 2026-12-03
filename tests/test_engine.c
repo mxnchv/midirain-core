@@ -195,6 +195,53 @@ static void test_wind_rebase(void) {
     CHECK_EQ(moved, 0);
 }
 
+static void ed_flood(struct mr_params *p) {
+    p->sync = 8; p->density = 100; p->fall = 100; p->scale = 10; p->low = 0; p->high = 127;
+}
+
+static void test_flush_cap(void) {
+    /* a capped flush keeps the loudest queued notes, and still empties the queue */
+    static struct mr_engine copy;
+    unsigned n, q, i, j, k, beaten;
+    mr_engine_init(&g_e, 33);
+    set(&g_e, ed_flood);
+    run(&g_e, 0, 2000, NULL);
+    q = mr_engine_queued(&g_e);
+    CHECK(q > 8);
+    memcpy(&copy, &g_e, sizeof g_e);
+    n = mr_engine_flush(&copy, 2000, g_out, CAP);
+    CHECK_EQ(n, q);
+    {
+        struct mr_note all[MR_MAX_COLS];
+        memcpy(all, g_out, n * sizeof all[0]);
+        k = mr_engine_flush(&g_e, 2000, g_out, 8);
+        CHECK_EQ(k, 8);
+        CHECK_EQ(mr_engine_queued(&g_e), 0);
+        /* no note left out is louder than a note kept */
+        for (i = 0; i < k; ++i) {
+            beaten = 0;
+            for (j = 0; j < n; ++j) {
+                unsigned kept = 0, m;
+                for (m = 0; m < k; ++m) kept |= g_out[m].pitch == all[j].pitch;
+                if (!kept && all[j].velocity > g_out[i].velocity) beaten = 1;
+            }
+            CHECK_EQ(beaten, 0);
+        }
+    }
+    CHECK_EQ(mr_engine_flush(&g_e, 2000, NULL, 0), 0);
+}
+
+static void test_held_clear(void) {
+    mr_engine_init(&g_e, 3);
+    set(&g_e, ed_held);
+    mr_engine_note_input(&g_e, 60, 100);
+    mr_engine_note_input(&g_e, 64, 100);
+    CHECK_EQ(g_e.n_cols, 2);
+    mr_engine_held_clear(&g_e);
+    CHECK_EQ(g_e.n_cols, 0);
+    CHECK_EQ(run(&g_e, 0, 3000, NULL), 0);
+}
+
 void test_engine(void) {
     CHECK(sizeof(struct mr_engine) <= MR_ENGINE_MAX_BYTES);
     test_velocity();
@@ -207,4 +254,6 @@ void test_engine(void) {
     test_wrap();
     test_empty_columns();
     test_wind_rebase();
+    test_flush_cap();
+    test_held_clear();
 }

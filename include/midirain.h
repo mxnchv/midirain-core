@@ -45,6 +45,7 @@ struct mr_instance {
 void mr_init(struct mr_instance *m, const struct mr_host *host, uint32_t seed);
 void mr_process(struct mr_instance *m, uint32_t now_ms, const struct mr_host_time *t);
 void mr_note_in(struct mr_instance *m, unsigned note, unsigned velocity);   /* Held input */
+void mr_held_clear(struct mr_instance *m);                                  /* forget all Held input (panic, All Notes Off) */
 void mr_knob(struct mr_instance *m, unsigned k, int delta);                 /* k 0..3, current page */
 void mr_next_page(struct mr_instance *m);
 void mr_toggle(struct mr_instance *m);                                      /* rain on/off; off -> all notes off */
