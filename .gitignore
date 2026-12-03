@@ -6,3 +6,4 @@ tests/obj/
 .DS_Store
 tests/out/
 sim/out/
+tests/test_bin_host
