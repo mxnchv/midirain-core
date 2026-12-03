@@ -295,12 +295,13 @@ static void t_invalidate_and_clock(void) {
     setup(&m, 1);
     now = rain_for(&m, 1000, 3000);
     mr_toggle(&m);                                  /* drops hidden, splashes stay */
+    /* splashes reach row 190, above the flashes (191, 192) */
     render(&m, g_img, 16, now);
-    CHECK(any_lit(g_img, 0, W, 170, 190));
+    CHECK(any_lit(g_img, 0, W, 170, 191));
     render(&m, g_img2, 16, now - 20);
-    CHECK(any_lit(g_img2, 0, W, 170, 190));
+    CHECK(any_lit(g_img2, 0, W, 170, 191));
     render(&m, g_img2, 16, now + 600);              /* long after: all gone */
-    CHECK(!any_lit(g_img2, 0, W, 170, 190));
+    CHECK(!any_lit(g_img2, 0, W, 170, 191));
     /* and a frame is still due when asked slightly behind */
     (void)mr_dirty(&m, &y0, &y1, now);
     CHECK_EQ(mr_dirty(&m, &y0, &y1, now - 20 + 60), 1);

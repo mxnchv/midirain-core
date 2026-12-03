@@ -18,6 +18,26 @@ static uint32_t rnd(struct mr_engine *e) {
     return e->rng;
 }
 
+/* The compact tables of mr_pow.inc: a full value every 16, then the steps between. */
+static uint32_t size_exp(unsigned d) {
+    uint32_t v = kSizeExpBase[d >> 4];
+    unsigned k;
+    for (k = d & ~15u; k < d; ++k) v += kSizeExp_LEAST + kSizeExpStep[k];
+    return v;
+}
+static uint32_t log2_mant(unsigned i) {
+    uint32_t v = kLog2MantBase[i >> 4];
+    unsigned k;
+    for (k = i & ~15u; k < i; ++k) v += kLog2Mant_LEAST + kLog2MantStep[k];
+    return v;
+}
+static uint32_t exp2_neg(unsigned j) {
+    uint32_t v = kExp2NegBase[j >> 4];
+    unsigned k;
+    for (k = j & ~15u; k < j; ++k) v -= kExp2Neg_LEAST + kExp2NegStep[k];
+    return v;
+}
+
 /* r^e for r = r32 / 2^32 and e in Q16, as Q16: 2^(-e * -log2(r)) from the tables. */
 static uint32_t pow_q16(uint32_t r32, uint32_t e_q16) {
     uint32_t p = 31, frac, idx, lo, a, b, lm, neglog, t, ip, fr, j;
@@ -26,8 +46,8 @@ static uint32_t pow_q16(uint32_t r32, uint32_t e_q16) {
     frac = (p >= 15u ? r32 >> (p - 15u) : r32 << (15u - p)) & 0x7FFFu; /* mantissa, Q15 */
     idx = frac >> 7;
     lo = frac & 127u;
-    a = kLog2MantQ16[idx];
-    b = idx < 255u ? kLog2MantQ16[idx + 1] : 65536u;
+    a = log2_mant(idx);
+    b = idx < 255u ? log2_mant(idx + 1u) : 65536u;
     lm = a + ((b - a) * lo + 64u) / 128u;
     neglog = ((32u - p) << 16) - lm;                 /* -log2(r), Q16, < 2^21 */
     t = ((e_q16 * (neglog >> 8)) >> 8) + ((e_q16 * (neglog & 255u)) >> 16); /* -log2(s), Q16 */
@@ -35,8 +55,8 @@ static uint32_t pow_q16(uint32_t r32, uint32_t e_q16) {
     if (ip >= 16u) return 0;
     fr = t & 0xFFFFu;
     j = fr >> 8;
-    a = kExp2NegQ16[j];
-    b = kExp2NegQ16[j + 1];
+    a = exp2_neg(j);
+    b = exp2_neg(j + 1u);
     return (a - ((a - b) * (fr & 255u) + 128u) / 256u) >> ip;
 }
 
@@ -124,7 +144,7 @@ static void spawn(struct mr_engine *e) {
     struct mr_drop *d = &e->drops[e->n_drops++];
     /* same order of draws as the plugin: r, x, y */
     uint32_t r32 = rnd(e);
-    uint32_t s16 = pow_q16(r32, kSizeExpQ16[e->p.distance]);
+    uint32_t s16 = pow_q16(r32, size_exp(e->p.distance));
     uint32_t x16 = rnd(e) >> 16;
     uint32_t y0 = (rnd(e) >> 16) * 512u / 25u;             /* -y at spawn, Q24 (0..0.08) */
     /* speed = (0.25 + 2.25 fall/100) * (0.75 + 0.6 s) heights/s, as Q24 per ms */

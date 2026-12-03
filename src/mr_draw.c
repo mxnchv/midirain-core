@@ -167,17 +167,6 @@ static void text(const struct band *b, unsigned face, const char *s, int x, int 
 
 /* ---------------------------------------------------------------- shapes */
 
-static unsigned isqrt(uint32_t v) {
-    uint32_t r = 0, bit = 1u << 30;
-    while (bit > v) bit >>= 2;
-    while (bit) {
-        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
-        else r >>= 1;
-        bit >>= 2;
-    }
-    return (unsigned)r;
-}
-
 /* Filled disc, centre (cx, cy) and radius r in Q4, 4 x 4 samples per pixel. */
 static void disc(const struct band *b, int cx, int cy, int r, unsigned a) {
     int px, py;
@@ -195,41 +184,25 @@ static void disc(const struct band *b, int cx, int cy, int r, unsigned a) {
     }
 }
 
-/* A drop: a 1 or 1.5 px stroke from its foot (xs, ys) up `len`, leaning `lean` at the top. */
-static void drop(const struct band *b, int xs, int ys, int len, int lean, int wid, unsigned a,
+/* A drop: a straight 1 px stroke from its foot (xs, ys, Q4) up `len` (Q4), clipped to the
+ * rows [clip_top, clip_bottom). Kept simple: the FM1's Flash has no room for slanted,
+ * smoothed strokes. */
+static void drop(const struct band *b, int xs, int ys, int len, unsigned a,
                  int clip_top, int clip_bottom) {
-    int ytop = ys - len, y;
-    int r0 = ytop / 16 - 1, r1 = ys / 16 + 1;
-    if (r0 < clip_top) r0 = clip_top;
-    if (r1 > clip_bottom - 1) r1 = clip_bottom - 1;
-    if (!rows_hit(b, r0, r1 + 1)) return;
-    for (y = r0; y <= r1; ++y) {
-        int lo = y * 16 > ytop ? y * 16 : ytop;
-        int hi = y * 16 + 16 < ys ? y * 16 + 16 : ys;
-        int xc;
-        if (hi <= lo) continue;
-        xc = xs + lean * (ys - (lo + hi) / 2) / len;
-        hspan(b, y, xc - wid / 2, xc + wid / 2, a, (unsigned)(hi - lo));
-    }
+    int y = (ys - len) / 16, y1 = ys / 16;
+    if (y < clip_top) y = clip_top;
+    if (y1 > clip_bottom - 1) y1 = clip_bottom - 1;
+    for (; y <= y1; ++y) plot(b, xs / 16, y, a);
 }
 
-/* Upper arc of radius r (Q4) around (cx, cy), from 1.1 pi to 1.9 pi, 1 px stroke. */
-static void arc(const struct band *b, int cx, int cy, int r, unsigned a, int clip_top) {
-    int px, py, ext = r + 16;
-    int y0 = (cy - ext) / 16, y1 = (cy - 1) / 16;
-    if (y0 < clip_top) y0 = clip_top;
-    if (!rows_hit(b, y0, y1 + 1)) return;
-    for (py = y0; py <= y1; ++py) {
-        if (py < b->y0 || py >= b->y1) continue;
-        for (px = (cx - ext) / 16; px <= (cx + ext) / 16; ++px) {
-            int dx = px * 16 + 8 - cx, dy = py * 16 + 8 - cy, d, e;
-            if (dy >= 0) continue;
-            d = (int)isqrt((uint32_t)(dx * dx + dy * dy));
-            if (-dy * 1000 < 309 * d) continue;           /* sin(0.1 pi) = 0.309 */
-            e = d > r ? d - r : r - d;
-            if (e < 16) plot(b, px, py, a * (unsigned)(16 - e) / 16u);
-        }
-    }
+/* A splash: two points of radius r (Q4) that spread from (cx, cy) just above the floor,
+ * and two half as far one row higher. */
+static void splash(const struct band *b, int cx, int cy, int r, unsigned a) {
+    int y = cy / 16 - 1;
+    plot(b, (cx - r) / 16, y, a);
+    plot(b, (cx + r) / 16, y, a);
+    plot(b, (cx - r / 2) / 16, y - 1, a);
+    plot(b, (cx + r / 2) / 16, y - 1, a);
 }
 
 /* ---------------------------------------------------------------- page */
@@ -299,8 +272,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
             int xs = (int)(((uint32_t)mr_drop_x(e, d) * (uint32_t)SW) >> 12);
             int ys = RAIN_TOP * 16 + (int)((yq / 256) * (h * 16) / 65536);
             int len = 80 + 176 * d->s / 255;                 /* 5 + 11 s px */
-            int lean = -(int)e->p.wind * len * 6 / 1000;     /* the mockup's .06 at wind 10 */
-            drop(b, xs, ys, len, lean, d->s > 153 ? 24 : 16, 64u + 153u * d->s / 255u, RAIN_TOP, fy);
+            drop(b, xs, ys, len, 64u + 153u * d->s / 255u, RAIN_TOP, fy);
         }
     }
 
@@ -311,7 +283,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
             int r;
             if (age >= MR_SPLASH_LIFE_MS) continue;
             r = 32 + (int)age * (64 + 96 * sp->s / 255) / MR_SPLASH_LIFE_MS;
-            arc(b, sp->x * 15, fy * 16, r, 153u * (MR_SPLASH_LIFE_MS - age) / MR_SPLASH_LIFE_MS, RAIN_TOP);
+            splash(b, sp->x * 15, fy * 16, r, 153u * (MR_SPLASH_LIFE_MS - age) / MR_SPLASH_LIFE_MS);
         }
     }
 
