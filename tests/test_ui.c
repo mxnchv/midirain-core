@@ -159,16 +159,25 @@ static void t_dim(void) {
     for (int i = 0; i < 4; ++i) CHECK_EQ(f[i].dim, 0);
 }
 
+/* The status line lowercases the scale name, except with the host font (no lowercase). */
+#ifdef MR_HOST_FONT
+#define SC_MINOR "Minor"
+#define SC_MAJOR "Major"
+#else
+#define SC_MINOR "minor"
+#define SC_MAJOR "major"
+#endif
+
 static void t_status(void) {
     struct mr_instance m; char s[32];
     struct mr_params p;
     setup(&m, 1);
     mr_get_params(&m, &p); p.sync = 3; mr_set_params(&m, &p);
-    mr_ui_status(&m, s); CHECK_STR(s, "OFF \xC2\xB7 C minor \xC2\xB7 1/16");
+    mr_ui_status(&m, s); CHECK_STR(s, "OFF \xC2\xB7 C " SC_MINOR " \xC2\xB7 1/16");
     mr_toggle(&m);
-    mr_ui_status(&m, s); CHECK_STR(s, "C minor \xC2\xB7 1/16");
+    mr_ui_status(&m, s); CHECK_STR(s, "C " SC_MINOR " \xC2\xB7 1/16");
     mr_get_params(&m, &p); p.tonic = 1; p.scale = 0; p.sync = 0; mr_set_params(&m, &p);
-    mr_ui_status(&m, s); CHECK_STR(s, "C# major \xC2\xB7 Free");
+    mr_ui_status(&m, s); CHECK_STR(s, "C# " SC_MAJOR " \xC2\xB7 Free");
 
     /* every root x scale x sync, raining or not: fits in 48 bytes without truncation */
     for (int rain = 0; rain < 2; ++rain) {

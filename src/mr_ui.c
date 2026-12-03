@@ -166,15 +166,23 @@ void mr_ui_status(const struct mr_instance *m, char out[48]) {
     unsigned n = 0, i;
 
     note_letter(root, s->params.tonic);
+#ifdef MR_HOST_FONT
+    (void)i; (void)low;   /* the host font has no lowercase: the name goes as it is */
+#else
     for (i = 0; sc[i] && i < sizeof low - 1u; ++i)
         low[i] = (char)((sc[i] >= 'A' && sc[i] <= 'Z') ? sc[i] + ('a' - 'A') : sc[i]);
     low[i] = '\0';
+#endif
 
     out[0] = '\0';
     if (!s->raining) put(out, &n, "OFF \xC2\xB7 ");
     put(out, &n, root);
     put(out, &n, " ");
+#ifdef MR_HOST_FONT
+    put(out, &n, sc);
+#else
     put(out, &n, low);
+#endif
     put(out, &n, " \xC2\xB7 ");
     put(out, &n, mr_sync_label(s->params.sync));
     /* a cut may leave half of the U+00B7 pair (0xC2 without 0xB7) at the end */
