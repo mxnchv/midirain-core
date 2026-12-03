@@ -10,6 +10,7 @@
  * (its 6-bit green) needs no line buffer and gives the same result for any band size,
  * because each pixel sees the same elements in the same order.
  * Geometry is in Q4 pixels (1/16 px). No floats, no 64-bit maths, no state changes. */
+#include <stddef.h>
 #include <string.h>
 
 #include "mr_internal.h"
@@ -167,21 +168,10 @@ static void text(const struct band *b, unsigned face, const char *s, int x, int 
 
 /* ---------------------------------------------------------------- shapes */
 
-/* Filled disc, centre (cx, cy) and radius r in Q4, 4 x 4 samples per pixel. */
-static void disc(const struct band *b, int cx, int cy, int r, unsigned a) {
-    int px, py;
-    for (py = (cy - r) / 16; py <= (cy + r) / 16; ++py) {
-        if (py < b->y0 || py >= b->y1) continue;
-        for (px = (cx - r) / 16; px <= (cx + r) / 16; ++px) {
-            unsigned hits = 0;
-            for (int i = 0; i < 4; ++i)
-                for (int j = 0; j < 4; ++j) {
-                    int dx = px * 16 + 2 + 4 * j - cx, dy = py * 16 + 2 + 4 * i - cy;
-                    if (dx * dx + dy * dy <= r * r) ++hits;
-                }
-            plot(b, px, py, a * hits / 16u);
-        }
-    }
+/* A 3 x 3 square with its top-left corner at (x, y): the page dots. */
+static void square(const struct band *b, int x, int y, unsigned a) {
+    int i;
+    for (i = 0; i < 9; ++i) plot(b, x + i % 3, y + i / 3, a);
 }
 
 /* A drop: a straight 1 px stroke from its foot (xs, ys, Q4) up `len` (Q4), clipped to the
@@ -245,7 +235,7 @@ static void draw_header(const struct band *b, const struct mr_impl *s) {
     if (!rows_hit(b, 0, RAIN_TOP)) return;
     text(b, MR_FONT_LIGHT_11, "midirain", 10, 17, 255u, 72, LEFT);       /* tracking 4.5 px */
     for (k = 0; k < MR_PAGES; ++k)
-        disc(b, (138 + 7 * (int)k) * 16, 13 * 16, 29, k == s->page ? 255u : A_DIM);
+        square(b, 137 + 7 * (int)k, 12, k == s->page ? 255u : A_DIM);
     if (s->host.track_name) {
         memset(nm, 0, sizeof nm);
         s->host.track_name(s->host.ctx, s->params.track, nm);
@@ -386,13 +376,15 @@ static int alive(const struct mr_impl *s, uint32_t now) {
     return 0;
 }
 
+_Static_assert(offsetof(struct mr_impl, page) == offsetof(struct mr_impl, raining) + 1, "raining, page");
+_Static_assert(offsetof(struct mr_params, scale) == offsetof(struct mr_params, tonic) + 1, "tonic, scale");
+
 int mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms) {
     struct mr_impl *s;
     const uint32_t seed = 2166136261u;
     uint32_t hh, hm, hf;
     unsigned lo = SH, hi = 0, k;
-    struct mr_field f[4];
-    char buf[48];
+    char buf[16];
     int live;
 
     if (!m) return 0;
@@ -405,22 +397,16 @@ int mr_dirty(struct mr_instance *m, unsigned *y0, unsigned *y1, uint32_t now_ms)
         buf[15] = '\0';
         hh = fnv_str(hh ^ 1u, buf);
     }
-    /* middle: floor height, drops shown or not, columns and their letters, status line */
-    hm = fnv(seed, &s->page, 1);
-    hm = fnv(hm, &s->raining, 1);
-    hm = fnv(hm, &s->params.tonic, 1);
+    /* Hash what each area shows, not the text it turns into. footer: the four fields come
+     * from the settings, the page, the track count and name. middle: rain on/off, the
+     * floor (page), the columns and their letters (tonic), the status line (scale, sync). */
+    hf = fnv(hh, &s->params, offsetof(struct mr_params, track) + 1u);
+    if (s->host.track_count) { k = s->host.track_count(s->host.ctx); hf = fnv(hf, &k, sizeof k); }
+    hm = fnv(seed, &s->raining, 2);                    /* raining, page */
+    hm = fnv(hm, &s->params.tonic, 2);                 /* tonic, scale */
+    hm = fnv(hm, &s->params.sync, 1);
     hm = fnv(hm, &s->eng.n_cols, 1);
     hm = fnv(hm, s->eng.cols, s->eng.n_cols);
-    mr_ui_status(m, buf);
-    hm = fnv_str(hm, buf);
-    /* footer: the four fields */
-    mr_ui_fields(m, s->page, f);
-    hf = seed;
-    for (k = 0; k < 4; ++k) {
-        hf = fnv_str(hf, f[k].label);
-        hf = fnv_str(hf, f[k].value);
-        hf = fnv(hf, &f[k].dim, 1);
-    }
 
     if (!(s->ui[UI_FLAGS] & F_VALID)) { lo = 0; hi = SH; s->ui[UI_FRAME] = now_ms; }
     if (hh != s->ui[UI_HEAD]) { lo = 0; if (hi < RAIN_TOP) hi = RAIN_TOP; }
