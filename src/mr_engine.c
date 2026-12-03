@@ -159,10 +159,14 @@ static void spawn(struct mr_engine *e) {
     d->r = (uint8_t)(((r32 >> 16) * 255u + 32768u) >> 16);
 }
 
+#ifdef MR_NO_GLOW
+#define flash(e, pitch, velocity, t) ((void)0)
+#else
 static void flash(struct mr_engine *e, unsigned pitch, unsigned velocity, uint32_t t) {
     e->flash_v[pitch & 127u] = (uint8_t)velocity;
     e->flash_t[pitch & 127u] = (uint16_t)t;
 }
+#endif
 
 /* Adds a note to out; when out is full (cap) it takes the place of the quietest one if it is
  * louder, so a batch keeps the loudest `cap` notes. */
@@ -225,7 +229,9 @@ unsigned mr_engine_step(struct mr_engine *e, uint32_t dt_ms, uint32_t t_ms, stru
     if (dt_ms > MR_MAX_DT_MS) dt_ms = MR_MAX_DT_MS;
     /* 16-bit stored times stay valid: nothing kept is older than its life */
     if (since >= MR_SPLASH_LIFE_MS) e->n_splashes = 0;
+#ifndef MR_NO_GLOW
     if (since >= MR_FLASH_LIFE_MS) memset(e->flash_v, 0, sizeof e->flash_v);
+#endif
     e->last_t = t_ms;
 
     for (i = 0; i < e->n_drops; ++i) {
@@ -246,8 +252,10 @@ unsigned mr_engine_step(struct mr_engine *e, uint32_t dt_ms, uint32_t t_ms, stru
     for (i = 0; i < e->n_splashes; ++i)
         if ((uint16_t)((uint16_t)t_ms - e->splashes[i].t) < MR_SPLASH_LIFE_MS) e->splashes[keep++] = e->splashes[i];
     e->n_splashes = (uint8_t)keep;
+#ifndef MR_NO_GLOW
     for (i = 0; i < 128u; ++i)
         if (e->flash_v[i] && (uint16_t)((uint16_t)t_ms - e->flash_t[i]) >= MR_FLASH_LIFE_MS) e->flash_v[i] = 0;
+#endif
     return nout;
 }
 

@@ -72,6 +72,20 @@ static void test_density(void) {
     CHECK_EQ(g_e.n_drops, 0);
 }
 
+/* Notes leave a glow on their pitch, or none at all with MR_NO_GLOW. */
+static void test_glow(void) {
+    unsigned i, lit = 0;
+    mr_engine_init(&g_e, 42);
+    set(&g_e, ed_dense);
+    CHECK(run(&g_e, 0, 2000, NULL) > 0);
+    for (i = 0; i < 128u; ++i) lit += g_e.flash_v[i] != 0;
+#ifdef MR_NO_GLOW
+    CHECK_EQ(lit, 0);
+#else
+    CHECK(lit > 0);
+#endif
+}
+
 #ifndef MR_NO_HELD
 static void test_held(void) {
     mr_engine_init(&g_e, 3);
@@ -252,6 +266,7 @@ void test_engine(void) {
     CHECK(sizeof(struct mr_engine) <= MR_ENGINE_MAX_BYTES);
     test_velocity();
     test_density();
+    test_glow();
 #ifndef MR_NO_HELD
     test_held();
 #endif

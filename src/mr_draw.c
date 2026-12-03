@@ -279,6 +279,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
 
     hspan(b, fy, 0, SW * 16, A_LINE, 16u);
 
+#ifndef MR_NO_GLOW
     if (n && since < MR_FLASH_LIFE_MS && n <= 120u) {   /* columns under 2 px leave no room */
         for (i = 0; i < n; ++i) {
             unsigned p = e->cols[i], age = elapsed16(now16, e->flash_t[p]), a;
@@ -291,6 +292,7 @@ static void draw_rain(const struct band *b, const struct mr_impl *s, uint32_t no
             hspan(b, fy, x0, x1, a, 16u);
         }
     }
+#endif
 
     if (s->page == 1u && n && rows_hit(b, fy + 1, fy + 14)) {
         char nm[6];
@@ -370,9 +372,11 @@ static int alive(const struct mr_impl *s, uint32_t now) {
     if (since < MR_SPLASH_LIFE_MS)
         for (i = 0; i < e->n_splashes; ++i)
             if (elapsed16(now16, e->splashes[i].t) < MR_SPLASH_LIFE_MS) return 1;
+#ifndef MR_NO_GLOW
     if (since < MR_FLASH_LIFE_MS)
         for (i = 0; i < e->n_cols; ++i)
             if (e->flash_v[e->cols[i]] && elapsed16(now16, e->flash_t[e->cols[i]]) < MR_FLASH_LIFE_MS) return 1;
+#endif
     return 0;
 }
 

@@ -88,7 +88,8 @@ void mr_engine_init(struct mr_engine *e, uint32_t seed);
 /* Applies (a clamped copy of) p. Columns rebuilt if mode/tonic/scale/low/high changed;
  * switching to Free drops the queue (flush first to keep it). */
 void mr_engine_set(struct mr_engine *e, const struct mr_params *p);
-/* MR_NO_HELD builds midirain without Held mode, for firmwares short of Flash: mode is always
+/* MR_NO_GLOW leaves out the glow of the floor under a column that just played (less Flash).
+ * MR_NO_HELD builds midirain without Held mode, for firmwares short of Flash: mode is always
  * 0 (Scale), there is no note input and the Mode field is hidden. */
 #ifdef MR_NO_HELD
 #define MR_HELD(p) 0

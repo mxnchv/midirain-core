@@ -19,9 +19,9 @@ test-host: $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h ch
 	$(CC) $(CFLAGS) -DMR_HOST_FONT $(SRCS) $(TESTS) -o $(BIN)_host
 	./$(BIN)_host
 
-# The FM1 build: host font and no Held mode (MR_NO_HELD).
+# The FM1 build: host font, no Held mode, no floor glow.
 test-fm1: $(SRCS) $(TESTS) $(wildcard ../src/*.h ../src/*.inc ../include/*.h check.h)
-	$(CC) $(CFLAGS) -DMR_HOST_FONT -DMR_NO_HELD $(SRCS) $(TESTS) -o $(BIN)_fm1
+	$(CC) $(CFLAGS) -DMR_HOST_FONT -DMR_NO_HELD -DMR_NO_GLOW $(SRCS) $(TESTS) -o $(BIN)_fm1
 	./$(BIN)_fm1
 
 # Core rules: freestanding compile; besides calls between src/ files, only memset/memcpy
